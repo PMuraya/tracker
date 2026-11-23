@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>tracker.ts — class diagram (tree.ts resolved)</title>
+<style>
+  :root { --bg:#fff; --fg:#1a1a1a; --line:#1a1a1a; --fill:#eef3fb; --isa:#3b5f8a; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg:#14161a; --fg:#e8eaed; --line:#cfd3da; --fill:#22262e; --isa:#7fa8d9; }
+  }
+  :root[data-theme="dark"] { --bg:#14161a; --fg:#e8eaed; --line:#cfd3da; --fill:#22262e; --isa:#7fa8d9; }
+  html, body { margin:0; padding:0; background:var(--bg); color:var(--fg); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  .wrap { max-width:1400px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:1.05rem; font-weight:600; margin:0 0 6px; }
+  p.note { font-size:0.85rem; opacity:0.75; margin:0 0 12px; line-height:1.45; }
+  .legend { display:flex; flex-wrap:wrap; gap:18px; font-size:0.8rem; margin:0 0 16px; padding:10px 14px; border:1px solid var(--line); border-radius:8px; opacity:0.85; }
+  .legend .item { display:flex; align-items:center; gap:7px; }
+  .legend svg { width:40px; height:14px; flex-shrink:0; }
+  .scroll { overflow:auto; border:1px solid color-mix(in srgb, var(--line) 25%, transparent); border-radius:8px; }
+  svg.diagram { display:block; }
+  ellipse.solid { fill:var(--fill); stroke:var(--line); stroke-width:1; }
+  ellipse.dashed { fill:var(--fill); stroke:var(--line); stroke-width:1; stroke-dasharray:5,4; }
+  text.name { fill:var(--fg); font-size:12.5px; }
+  text.member { fill:var(--fg); font-size:10.5px; font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  .hasa { stroke:var(--line); stroke-width:1; fill:none; }
+  .isa { stroke:var(--isa); stroke-width:1.4; fill:none; }
+  .tick { stroke:var(--line); stroke-width:1; fill:none; }
+  .arrow { fill:var(--line); stroke:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>tracker.ts — class diagram, with the tree.ts classes resolved</h1>
+  <p class="note">Resolved from <code>tree.ts</code>: <code>tree_sql</code>, <code>child</code>, <code>node</code>, <code>node_value</code> and <code>sql</code> (all imported by tracker.ts), plus <code>tree</code>, which <code>tree_sql</code> extends. <code>root</code> and <code>menu</code> are also defined in tree.ts, but are only reached through a property, so they stay as plain ovals. <code>view</code>, <code>textarea</code>, <code>panel</code> and <code>user</code> come from other files and are not resolved here. The page scrolls; the diagram is drawn at full size so the member text stays readable.</p>
+  <div class="legend">
+    <div class="item"><svg viewBox="0 0 40 14"><line x1="2" y1="7" x2="28" y2="7" class="isa"/><path d="M28 1 L38 7 L28 13 Z" fill="var(--fill)" stroke="var(--isa)" stroke-width="1"/></svg>isa / implements</div>
+    <div class="item"><svg viewBox="0 0 40 14"><line x1="2" y1="7" x2="38" y2="7" class="hasa"/><path d="M26 2 L33 7 L26 12 Z" fill="var(--line)"/></svg>has-a</div>
+    <div class="item"><svg viewBox="0 0 40 14"><line x1="2" y1="7" x2="38" y2="7" class="hasa"/><path d="M20 7 L8 2 L8 12 Z M20 7 L32 2 L32 12 Z" fill="var(--line)"/></svg>has-a both ways (one shared line)</div>
+    <div class="item"><svg viewBox="0 0 40 14"><line x1="2" y1="7" x2="38" y2="7" class="hasa"/><line x1="8" y1="7" x2="2" y2="2" class="hasa"/><line x1="8" y1="7" x2="2" y2="7" class="hasa"/><line x1="8" y1="7" x2="2" y2="12" class="hasa"/></svg>to an array (crow's foot)</div>
+    <div class="item"><svg viewBox="0 0 40 14"><ellipse cx="20" cy="7" rx="17" ry="6" class="dashed"/></svg>interface / non-basic type</div>
+  </div>
+  <div class="scroll">
+  <svg class="diagram" width="1688" height="1567.4" viewBox="-1208.3 -398.4 1688 1567.4" role="img" aria-label="Class diagram for tracker.ts with tree.ts classes resolved">
+    <defs>
+      <marker id="tri" viewBox="0 0 12 10" refX="8" refY="5" markerWidth="13" markerHeight="11" orient="auto">
+        <path d="M0 0 L10 5 L0 10 Z" fill="var(--fill)" stroke="var(--isa)" stroke-width="1"/>
+      </marker>
+    </defs>
+    <g>
+<line class="isa" x1="277.5" y1="818.7" x2="7.2" y2="21.3" marker-end="url(#tri)"/>
+<line class="isa" x1="-237.1" y1="622.4" x2="-8" y2="21.1" marker-end="url(#tri)"/>
+<line class="isa" x1="-341.4" y1="896.2" x2="-253.2" y2="664.6" marker-end="url(#tri)"/>
+<line class="isa" x1="-413.4" y1="1085.3" x2="-357.8" y2="939.3" marker-end="url(#tri)"/>
+<line class="isa" x1="-171.2" y1="-17.1" x2="-27.8" y2="-2.8" marker-end="url(#tri)"/>
+<line class="isa" x1="-601.3" y1="-68.2" x2="-223.6" y2="-30.4" marker-end="url(#tri)"/>
+<line class="isa" x1="-1116" y1="-111.6" x2="-662.2" y2="-66.2" marker-end="url(#tri)"/>
+<line class="isa" x1="387.8" y1="971.8" x2="393.5" y2="891.8" marker-end="url(#tri)"/>
+<line class="isa" x1="-1040.6" y1="-248.8" x2="-812.8" y2="-255.6" marker-end="url(#tri)"/>
+<line class="hasa" x1="253.1" y1="852.4" x2="-377.8" y2="1092.1"/>
+<path class="arrow" d="M-62.4 972.2 L-51.1 962.6 L-47.5 971.9 Z"/>
+<path class="arrow" d="M-62.4 972.2 L-73.7 981.9 L-77.3 972.5 Z"/>
+<line class="hasa" x1="371.1" y1="972.9" x2="298.2" y2="860.9"/>
+<path class="arrow" d="M334.7 916.9 L322.8 907.9 L331.2 902.4 Z"/>
+<path class="arrow" d="M334.7 916.9 L346.5 925.9 L338.1 931.3 Z"/>
+<line class="hasa" x1="256.5" y1="947.6" x2="279.1" y2="862.1"/>
+<path class="arrow" d="M266 911.6 L264.7 896.8 L274.4 899.3 Z"/>
+<line class="hasa" x1="247.5" y1="844.5" x2="185.1" y2="851.6"/>
+<path class="arrow" d="M209.4 848.8 L222.7 842.3 L223.9 852.2 Z"/>
+<line class="hasa" x1="-1113.1" y1="-222.9" x2="-1137.7" y2="-135.8"/>
+<path class="arrow" d="M-1123.5 -186.1 L-1122.5 -171.3 L-1132.1 -174 Z"/>
+<line class="hasa" x1="-1132" y1="-94.4" x2="-436.2" y2="1085.6"/>
+<path class="arrow" d="M-780.6 501.6 L-792 492.1 L-783.4 487 Z"/>
+<line class="hasa" x1="-264.2" y1="544.6" x2="-249.3" y2="621.8"/>
+<path class="arrow" d="M-258.1 576.3 L-250.5 589.1 L-260.3 591 Z"/>
+<line class="hasa" x1="-620.3" y1="-42.6" x2="-256.2" y2="623.3"/>
+<path class="arrow" d="M-441.6 284.2 L-430.5 294.1 L-439.2 298.9 Z"/>
+<line class="hasa" x1="-500.9" y1="883.2" x2="-387.3" y2="909.1"/>
+<path class="arrow" d="M-450.9 894.6 L-436.2 892.8 L-438.4 902.6 Z"/>
+<line class="hasa" x1="-351.3" y1="103.8" x2="-218.5" y2="-4.1"/>
+<path class="arrow" d="M-290.3 54.3 L-282.6 41.6 L-276.3 49.3 Z"/>
+<line class="hasa" x1="-604.4" y1="-52.4" x2="-226.2" y2="-14.6"/>
+<path class="arrow" d="M-415.3 -33.5 L-400.9 -37.1 L-401.9 -27.1 Z"/>
+<path class="arrow" d="M-415.3 -33.5 L-429.7 -29.9 L-428.7 -39.8 Z"/>
+<line class="hasa" x1="-584.5" y1="-50.4" x2="-605.4" y2="-42.4"/>
+<line class="hasa" x1="-584.5" y1="-50.4" x2="-604.4" y2="-52.4"/>
+<line class="hasa" x1="-584.5" y1="-50.4" x2="-603.4" y2="-62.3"/>
+<line class="hasa" x1="-200.5" y1="2.1" x2="-243.6" y2="621.6"/>
+<path class="arrow" d="M-222.6 318.8 L-226.6 304.5 L-216.6 305.2 Z"/>
+<line class="hasa" x1="-591.9" y1="-171.3" x2="-623.7" y2="-84.4"/>
+<path class="arrow" d="M-605.4 -134.4 L-605.5 -119.6 L-614.9 -123 Z"/>
+<line class="hasa" x1="-412.8" y1="107.9" x2="-618" y2="-43.3"/>
+<path class="arrow" d="M-509.8 36.4 L-524 32.2 L-518.1 24.1 Z"/>
+<line class="hasa" x1="-393.9" y1="102" x2="-604" y2="-52.9"/>
+<path class="arrow" d="M-493.3 28.7 L-507.6 24.4 L-501.6 16.4 Z"/>
+<line class="hasa" x1="-659.4" y1="-72.7" x2="-717" y2="-92.4"/>
+<path class="arrow" d="M-694.8 -84.8 L-680 -85 L-683.2 -75.6 Z"/>
+<line class="hasa" x1="-645.2" y1="-82.9" x2="-750.2" y2="-234.4"/>
+<path class="arrow" d="M-701.7 -164.4 L-689.6 -155.7 L-697.8 -150 Z"/>
+<path class="hasa" d="M-636.6 -41.4 C-680.5 2.5 -706 -15.6 -662 -59.5"/>
+<path class="arrow" d="M-687.9 -21.6 L-673.6 -17.6 L-679.4 -9.4 Z"/>
+<path class="hasa" d="M-627.3 -41.3 C-705.6 36.9 -740.5 12.2 -662.2 -66.1"/>
+<path class="arrow" d="M-709.2 0.9 L-694.9 5 L-700.6 13.1 Z"/>
+<text class="member" x="123" y="890" text-anchor="middle" dominant-baseline="central">treeview</text>
+<text class="member" x="261.7" y="884.9" text-anchor="middle" dominant-baseline="central">listview</text>
+<text class="member" x="-1140.9" y="-165" text-anchor="middle" dominant-baseline="central">value</text>
+<text class="member" x="-913.8" y="254" text-anchor="middle" dominant-baseline="central">tree</text>
+<text class="member" x="-355.8" y="418.3" text-anchor="middle" dominant-baseline="central">node</text>
+<text class="member" x="-265.3" y="19.8" text-anchor="middle" dominant-baseline="central">details</text>
+<text class="member" x="-302.9" y="-11.2" text-anchor="middle" dominant-baseline="central">children</text>
+<text class="member" x="-529.9" y="-33.9" text-anchor="middle" dominant-baseline="central">parent_node</text>
+<text class="member" x="-624.5" y="-114.3" text-anchor="middle" dominant-baseline="central">details</text>
+<text class="member" x="-563" y="10.9" text-anchor="middle" dominant-baseline="central">summary</text>
+<text class="member" x="-534.5" y="-15.3" text-anchor="middle" dominant-baseline="central">text_span</text>
+<text class="member" x="-667.6" y="-134.6" text-anchor="middle" dominant-baseline="central">value</text>
+<text class="member" x="-692.1" y="-9.1" text-anchor="middle" dominant-baseline="central">highlighted_node</text>
+<text class="member" x="-713.4" y="13.5" text-anchor="middle" dominant-baseline="central">dragged_node</text>
+    </g>
+    <g>
+<line class="tick" x1="303.9" y1="821.3" x2="321.9" y2="803.3"/>
+<line class="tick" x1="317.9" y1="807.3" x2="329.9" y2="807.3"/>
+<text class="member" x="334.9" y="807.3" text-anchor="start" dominant-baseline="central">show_ids: boolean</text>
+<line class="tick" x1="-1126.5" y1="-131.7" x2="-1108.5" y2="-149.7"/>
+<line class="tick" x1="-1112.5" y1="-145.7" x2="-1100.5" y2="-145.7"/>
+<text class="member" x="-1095.5" y="-145.7" text-anchor="start" dominant-baseline="central">onclick(operation: 'open'|'select', evt: Event): Promise&lt;void&gt;</text>
+<line class="tick" x1="-1083.8" y1="-269.4" x2="-993.8" y2="-359.4"/>
+<line class="tick" x1="-1069.8" y1="-283.4" x2="-1057.8" y2="-283.4"/>
+<text class="member" x="-1052.8" y="-283.4" text-anchor="start" dominant-baseline="central">description: string</text>
+<line class="tick" x1="-1051.8" y1="-301.4" x2="-1039.8" y2="-301.4"/>
+<text class="member" x="-1034.8" y="-301.4" text-anchor="start" dominant-baseline="central">sorter: number</text>
+<line class="tick" x1="-1033.8" y1="-319.4" x2="-1021.8" y2="-319.4"/>
+<text class="member" x="-1016.8" y="-319.4" text-anchor="start" dominant-baseline="central">child_count: number</text>
+<line class="tick" x1="-1015.8" y1="-337.4" x2="-1003.8" y2="-337.4"/>
+<text class="member" x="-998.8" y="-337.4" text-anchor="start" dominant-baseline="central">status: 'yes'|'no'|'partial'</text>
+<line class="tick" x1="-997.8" y1="-355.4" x2="-985.8" y2="-355.4"/>
+<text class="member" x="-980.8" y="-355.4" text-anchor="start" dominant-baseline="central">newsflash: number</text>
+<line class="tick" x1="-744.5" y1="-278.4" x2="-690.5" y2="-332.4"/>
+<line class="tick" x1="-730.5" y1="-292.4" x2="-718.5" y2="-292.4"/>
+<text class="member" x="-713.5" y="-292.4" text-anchor="start" dominant-baseline="central">id: number</text>
+<line class="tick" x1="-712.5" y1="-310.4" x2="-700.5" y2="-310.4"/>
+<text class="member" x="-695.5" y="-310.4" text-anchor="start" dominant-baseline="central">name: string</text>
+<line class="tick" x1="-694.5" y1="-328.4" x2="-682.5" y2="-328.4"/>
+<text class="member" x="-677.5" y="-328.4" text-anchor="start" dominant-baseline="central">sorter: number</text>
+<line class="tick" x1="-508.6" y1="861.2" x2="-454.6" y2="807.2"/>
+<line class="tick" x1="-494.6" y1="847.2" x2="-482.6" y2="847.2"/>
+<text class="member" x="-477.6" y="847.2" text-anchor="start" dominant-baseline="central">treeview: string</text>
+<line class="tick" x1="-476.6" y1="829.2" x2="-464.6" y2="829.2"/>
+<text class="member" x="-459.6" y="829.2" text-anchor="start" dominant-baseline="central">listview: string</text>
+<line class="tick" x1="-458.6" y1="811.2" x2="-446.6" y2="811.2"/>
+<text class="member" x="-441.6" y="811.2" text-anchor="start" dominant-baseline="central">editor: string</text>
+<line class="tick" x1="-227.8" y1="626.2" x2="-137.8" y2="536.2"/>
+<line class="tick" x1="-213.8" y1="612.2" x2="-201.8" y2="612.2"/>
+<text class="member" x="-196.8" y="612.2" text-anchor="start" dominant-baseline="central">open_children: Array&lt;basic_value&gt;</text>
+<line class="tick" x1="-195.8" y1="594.2" x2="-183.8" y2="594.2"/>
+<text class="member" x="-178.8" y="594.2" text-anchor="start" dominant-baseline="central">init_selection: basic_value</text>
+<line class="tick" x1="-177.8" y1="576.2" x2="-165.8" y2="576.2"/>
+<text class="member" x="-160.8" y="576.2" text-anchor="start" dominant-baseline="central">limit: { lower, upper }</text>
+<line class="tick" x1="-159.8" y1="558.2" x2="-147.8" y2="558.2"/>
+<text class="member" x="-142.8" y="558.2" text-anchor="start" dominant-baseline="central">show_ids: boolean</text>
+<line class="tick" x1="-141.8" y1="540.2" x2="-129.8" y2="540.2"/>
+<text class="member" x="-124.8" y="540.2" text-anchor="start" dominant-baseline="central">review(): Promise&lt;void&gt;</text>
+<line class="tick" x1="-330.2" y1="898.3" x2="-204.2" y2="772.3"/>
+<line class="tick" x1="-316.2" y1="884.3" x2="-304.2" y2="884.3"/>
+<text class="member" x="-299.2" y="884.3" text-anchor="start" dominant-baseline="central">dbname: string</text>
+<line class="tick" x1="-298.2" y1="866.3" x2="-286.2" y2="866.3"/>
+<text class="member" x="-281.2" y="866.3" text-anchor="start" dominant-baseline="central">ename: string</text>
+<line class="tick" x1="-280.2" y1="848.3" x2="-268.2" y2="848.3"/>
+<text class="member" x="-263.2" y="848.3" text-anchor="start" dominant-baseline="central">row_index: string</text>
+<line class="tick" x1="-262.2" y1="830.3" x2="-250.2" y2="830.3"/>
+<text class="member" x="-245.2" y="830.3" text-anchor="start" dominant-baseline="central">parent_row_index: string</text>
+<line class="tick" x1="-244.2" y1="812.3" x2="-232.2" y2="812.3"/>
+<text class="member" x="-227.2" y="812.3" text-anchor="start" dominant-baseline="central">sorter: string</text>
+<line class="tick" x1="-226.2" y1="794.3" x2="-214.2" y2="794.3"/>
+<text class="member" x="-209.2" y="794.3" text-anchor="start" dominant-baseline="central">get_root_values(): Promise&lt;Array&lt;node_value&gt;&gt;</text>
+<line class="tick" x1="-208.2" y1="776.3" x2="-196.2" y2="776.3"/>
+<text class="member" x="-191.2" y="776.3" text-anchor="start" dominant-baseline="central">get_children_values(id: number|undefined): Promise&lt;Array&lt;node_value&gt;&gt;</text>
+<line class="tick" x1="-181.7" y1="-37.2" x2="-145.7" y2="-73.2"/>
+<line class="tick" x1="-167.7" y1="-51.2" x2="-155.7" y2="-51.2"/>
+<text class="member" x="-150.7" y="-51.2" text-anchor="start" dominant-baseline="central">id: number|null</text>
+<line class="tick" x1="-149.7" y1="-69.2" x2="-137.7" y2="-69.2"/>
+<text class="member" x="-132.7" y="-69.2" text-anchor="start" dominant-baseline="central">get_tree_anchor(): HTMLElement</text>
+<line class="tick" x1="-613.5" y1="-81.1" x2="-361.5" y2="-333.1"/>
+<line class="tick" x1="-599.5" y1="-95.1" x2="-587.5" y2="-95.1"/>
+<text class="member" x="-582.5" y="-95.1" text-anchor="start" dominant-baseline="central">id: number</text>
+<line class="tick" x1="-581.5" y1="-113.1" x2="-569.5" y2="-113.1"/>
+<text class="member" x="-564.5" y="-113.1" text-anchor="start" dominant-baseline="central">name: string</text>
+<line class="tick" x1="-563.5" y1="-131.1" x2="-551.5" y2="-131.1"/>
+<text class="member" x="-546.5" y="-131.1" text-anchor="start" dominant-baseline="central">sorter: number</text>
+<line class="tick" x1="-545.5" y1="-149.1" x2="-533.5" y2="-149.1"/>
+<text class="member" x="-528.5" y="-149.1" text-anchor="start" dominant-baseline="central">ondragstart(evt: DragEvent): void</text>
+<line class="tick" x1="-527.5" y1="-167.1" x2="-515.5" y2="-167.1"/>
+<text class="member" x="-510.5" y="-167.1" text-anchor="start" dominant-baseline="central">is_valid_drop_target(): boolean</text>
+<line class="tick" x1="-509.5" y1="-185.1" x2="-497.5" y2="-185.1"/>
+<text class="member" x="-492.5" y="-185.1" text-anchor="start" dominant-baseline="central">ondragover(evt: DragEvent): void</text>
+<line class="tick" x1="-491.5" y1="-203.1" x2="-479.5" y2="-203.1"/>
+<text class="member" x="-474.5" y="-203.1" text-anchor="start" dominant-baseline="central">ondragenter(evt: DragEvent): void</text>
+<line class="tick" x1="-473.5" y1="-221.1" x2="-461.5" y2="-221.1"/>
+<text class="member" x="-456.5" y="-221.1" text-anchor="start" dominant-baseline="central">ondragleave(evt: DragEvent): void</text>
+<line class="tick" x1="-455.5" y1="-239.1" x2="-443.5" y2="-239.1"/>
+<text class="member" x="-438.5" y="-239.1" text-anchor="start" dominant-baseline="central">ondrop(evt: DragEvent): Promise&lt;void&gt;</text>
+<line class="tick" x1="-437.5" y1="-257.1" x2="-425.5" y2="-257.1"/>
+<text class="member" x="-420.5" y="-257.1" text-anchor="start" dominant-baseline="central">rebuild_children(): Promise&lt;void&gt;</text>
+<line class="tick" x1="-419.5" y1="-275.1" x2="-407.5" y2="-275.1"/>
+<text class="member" x="-402.5" y="-275.1" text-anchor="start" dominant-baseline="central">select(): void</text>
+<line class="tick" x1="-401.5" y1="-293.1" x2="-389.5" y2="-293.1"/>
+<text class="member" x="-384.5" y="-293.1" text-anchor="start" dominant-baseline="central">open(): Promise&lt;void&gt;</text>
+<line class="tick" x1="-383.5" y1="-311.1" x2="-371.5" y2="-311.1"/>
+<text class="member" x="-366.5" y="-311.1" text-anchor="start" dominant-baseline="central">onclick(operation: 'open'|'select', evt: Event): Promise&lt;void&gt;</text>
+<line class="tick" x1="-365.5" y1="-329.1" x2="-353.5" y2="-329.1"/>
+<text class="member" x="-348.5" y="-329.1" text-anchor="start" dominant-baseline="central">review_children(): Promise&lt;Array&lt;child&gt;&gt;</text>
+    </g>
+    <g>
+<ellipse class="solid" cx="0" cy="0" rx="28" ry="22"/>
+<text class="name" x="0" y="0" text-anchor="middle" dominant-baseline="central">view</text>
+<ellipse class="solid" cx="284.8" cy="840.3" rx="38" ry="22"/>
+<text class="name" x="284.8" y="840.3" text-anchor="middle" dominant-baseline="central">tracker</text>
+<ellipse class="solid" cx="-245.1" cy="643.5" rx="28" ry="22"/>
+<text class="name" x="-245.1" y="643.5" text-anchor="middle" dominant-baseline="central">tree</text>
+<ellipse class="solid" cx="-349.6" cy="917.7" rx="41" ry="22"/>
+<text class="name" x="-349.6" y="917.7" text-anchor="middle" dominant-baseline="central">tree_sql</text>
+<ellipse class="solid" cx="-422.4" cy="1109" rx="63" ry="24"/>
+<text class="name" x="-422.4" y="1109" text-anchor="middle" dominant-baseline="central">tree_assignment</text>
+<ellipse class="solid" cx="-199" cy="-19.9" rx="28" ry="22"/>
+<text class="name" x="-199" y="-19.9" text-anchor="middle" dominant-baseline="central">node</text>
+<ellipse class="solid" cx="-631.5" cy="-63.1" rx="31" ry="22"/>
+<text class="name" x="-631.5" y="-63.1" text-anchor="middle" dominant-baseline="central">child</text>
+<ellipse class="solid" cx="-1143.8" cy="-114.4" rx="28" ry="22"/>
+<text class="name" x="-1143.8" y="-114.4" text-anchor="middle" dominant-baseline="central">task</text>
+<ellipse class="solid" cx="386" cy="995.8" rx="50" ry="24"/>
+<text class="name" x="386" y="995.8" text-anchor="middle" dominant-baseline="central">description</text>
+<ellipse class="solid" cx="395.1" cy="869.8" rx="41" ry="22"/>
+<text class="name" x="395.1" y="869.8" text-anchor="middle" dominant-baseline="central">textarea</text>
+<ellipse class="solid" cx="250.8" cy="969.2" rx="31" ry="22"/>
+<text class="name" x="250.8" y="969.2" text-anchor="middle" dominant-baseline="central">panel</text>
+<ellipse class="solid" cx="157.4" cy="854.7" rx="28" ry="22"/>
+<text class="name" x="157.4" y="854.7" text-anchor="middle" dominant-baseline="central">user</text>
+<ellipse class="solid" cx="-268.3" cy="522.9" rx="28" ry="22"/>
+<text class="name" x="-268.3" y="522.9" text-anchor="middle" dominant-baseline="central">root</text>
+<ellipse class="solid" cx="-742.7" cy="-101.2" rx="28" ry="22"/>
+<text class="name" x="-742.7" y="-101.2" text-anchor="middle" dominant-baseline="central">menu</text>
+<ellipse class="dashed" cx="-1106.3" cy="-246.8" rx="66" ry="24"/>
+<text class="name" x="-1106.3" y="-246.8" text-anchor="middle" dominant-baseline="central">assignment_value</text>
+<ellipse class="dashed" cx="-765.9" cy="-257" rx="47" ry="24"/>
+<text class="name" x="-765.9" y="-257" text-anchor="middle" dominant-baseline="central">node_value</text>
+<ellipse class="dashed" cx="-525.1" cy="877.7" rx="25" ry="22"/>
+<text class="name" x="-525.1" y="877.7" text-anchor="middle" dominant-baseline="central">sql</text>
+<ellipse class="dashed" cx="-376.7" cy="124.5" rx="50" ry="24"/>
+<text class="name" x="-376.7" y="124.5" text-anchor="middle" dominant-baseline="central">HTMLElement</text>
+<ellipse class="dashed" cx="-583.2" cy="-195.1" rx="72" ry="24"/>
+<text class="name" x="-583.2" y="-195.1" text-anchor="middle" dominant-baseline="central">HTMLDetailsElement</text>
+    </g>
+  </svg>
+  </div>
+</div>
+</body>
+</html>

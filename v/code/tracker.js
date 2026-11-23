@@ -1,0 +1,787 @@
+import { view, mutall_error, myalert } from "../../../schema/v/code/schema.js";
+import { user, search_user } from "../../../schema/v/code/user.js";
+import { markdown } from "../../../schema/v/io/io.js";
+import { tree_sql, child } from "../../../schema/v/tree/tree.js";
+import { panel } from "../../../schema/v/zone/zone.js";
+//
+//Force the correct version of authoriser to compile
+import { authoriser_url } from "../../../authoriser/v/code/authoriser.js";
+//
+//Tracking our research program
+export class tracker extends view {
+    //
+    //Tracker has an sql tree of the assignment type
+    treeview;
+    //
+    //The list view is based on a panel
+    listview;
+    //
+    //Define the Tracker visitor, hooked to the div identified by user
+    user;
+    //
+    //The description text area
+    description;
+    //
+    //The authoriser url is required here to force compiling the authoriser.ts
+    constructor() {
+        //
+        //Tracker is a root applicatioon, so it has no parent in the view hoerarchy 
+        //
+        //The database to use for tracker_current. Attach it here, so grand children
+        // can find it
+        super(undefined, { dbname: 'tracker_current' });
+        //
+        //Set the user/login/logut subsystem
+        this.user = new user(authoriser_url, undefined, this, { anchor: '#user' });
+        //
+        //Add the description text area io
+        this.description = this.get_description();
+    }
+    //
+    //Returns the decsription taext area element of tracker
+    get_description() {
+        // 
+        //The element serving as the proxy of this text area io
+        const proxy = this.get_element('description');
+        //
+        //Construct and return the text area element 
+        return new description(proxy, this);
+    }
+    //
+    //Mark all the nodes as visited by the current user
+    async mark_as_visited() {
+        //
+        //Serach for user in teh view hierarchy
+        const user = search_user(this);
+        //
+        //Discontinue if the user is not logged in
+        if (!(user?.iuser?.user))
+            throw new mutall_error('Please sign up to access this feature');
+        //
+        //Formulate the select into sql that puts as may records in teh visti table
+        //as there are assignments, all stamped withe the (default) todays date/time
+        const sql = `
+        insert into visit
+            (intern, assignment)
+        select
+            ${user.iuser.user},
+            assignment.assignment
+        from
+            assignment
+        `;
+        //Execute the  sql, ignoring the results
+        const result = await this.exec_php('database', [this.treeview.dbname], 'get_sql_data', [sql]);
+        //
+        myalert(String(result));
+    }
+    //
+    //Toggle the display of the unique identifiers, i.e., primary keys, associated
+    //with a child node
+    async toggle_ids(button) {
+        //
+        //To the toggling
+        button.classList.toggle('show_ids');
+        //
+        //Show or hide the ids. Every node carries its id, so nothing needs to be
+        // redrawn
+        this.treeview.show_ids = button.classList.contains('show_ids');
+    }
+    //
+    //Initialize the sql driver
+    async initialize() {
+        //
+        //Tracker uses the assignment database; open it
+        this.dbase = await this.open_dbase('tracker_current');
+        //
+        //Construct and initialize the tree of type assignment
+        //
+        //Anchor the tree to the div with id="treeview" instead of document.body
+        const anchor = document.querySelector("#treeview");
+        //
+        //Fetch the the file containing the sql for retrieving children
+        const response = await fetch('tracker.sql');
+        //
+        //Retrieve the sql for supportin the tree view
+        const treeviewsql = await response.text();
+        //
+        // Create a tree of nodes from the SQL string and hook it to the anchor. The row
+        //index  field is assignment -- the primary key. The parent row index field 
+        // in the SQL is 'parent' and 'sorter' is the sorting order column
+        this.treeview = new tree_assignment(this, treeviewsql, {
+            //
+            //The tree view anchor
+            anchor: anchor,
+        });
+        //
+        //Initialize the driver, thus setting the hierarchical entity and other
+        //zone related matters
+        await this.treeview.initialize();
+    }
+    //
+    //Review the tree hierarchy
+    async review() {
+        //
+        // Review the driver
+        await this.treeview.review();
+    }
+}
+//
+//The child node that helps us to track assignments
+export class task extends child {
+    value;
+    tree;
+    //
+    constructor(value, parent_node, tree) {
+        //
+        super(value, parent_node);
+        this.value = value;
+        this.tree = tree;
+    }
+    //
+    //When you mouseover this assignment tree node, its description is displayed 
+    // by the description text area element on Tracker
+    async onmouseenter(evt) {
+        //
+        //Get the description textarea io from tracker
+        const io = this.tree.tracker.description;
+        //
+        //Abort the hovering if the is locked in edit mode
+        if (io.mode === 'edit')
+            return;
+        //
+        //Set the description value (of tracker) to this nodes decsription value
+        io.value = this.value.description;
+    }
+    //
+    //Override the onclick event of a node, so we can populate the list view using
+    // children of the given node.
+    async onclick(operation, evt) {
+        //
+        //Perform the default onclick operation of selection the node
+        const done = await super.onclick(operation, evt);
+        //
+        //Then proceed only if we have selected a node...
+        if (operation !== 'select' || !done)
+            return done;
+        //
+        //Formulate the desired sql to drive the list view
+        const sql = `
+select
+    assignment,
+    #
+    #Select parent but hide it. No. Hide it using the options as that does not
+    #interfere with the name of the column
+    parent, 
+    name, 
+    description, 
+    sorter, 
+    start_date,
+    modified_date, 
+    end_date
+from
+    assignment
+where
+    parent = ${this.id}
+order by
+    sorter         
+`;
+        //The primary key field name is 'assignment'
+        const row_index = 'assignment';
+        //
+        //The anchor for the panel is 'listview' 
+        const anchor = this.get_element('listview');
+        //
+        //The parent of the panel is this task 
+        const parent = this;
+        //
+        //Hide the perent field. 
+        const options = {};
+        //Hide the 'parent' and sorter tick marks
+        const topt1 = ['parent', { hidden: true }];
+        //
+        //
+        //Options for hidding certain column names
+        options.ticks = [topt1];
+        //
+        //Add the option for initializing the creator panel (of the list view) and
+        //refreshing the tree view after reviews
+        options.on_after_review = async (p, cycle) => await this.on_after_review(p, cycle);
+        //
+        //Let the tree check or modify the labels of every record before it is written
+        options.on_before_write = async (labels) => await this.tree.on_before_write(labels);
+        //
+        //Clear the list view
+        anchor.innerHTML = '';
+        //
+        //Use the sql to define a panel anchored at the listview element
+        this.tree.tracker.listview = new panel(row_index, sql, anchor, parent, options);
+        //
+        //Review the panel's data
+        await this.tree.tracker.listview.review();
+        //
+        //Edit this task's description
+        await this.tree.tracker.description.edit(this);
+        //
+        return true;
+    }
+    //
+    //After reviewing the list view panel, reset the parent and sorter ios of its
+    //creator margin, so that new records are added as the last children of this
+    //task
+    async on_after_review(panel, cycle) {
+        //
+        //The records being inserted are children of this task.
+        const parent_id = this.id;
+        //
+        //Set the parent io of the panel's creator margin
+        panel.creator.set_io('parent', parent_id);
+        //
+        //Set the sorting order of the next new child
+        panel.creator.set_io('sorter', this.get_next_sorter(panel));
+        //
+        //After a save (not the first review), show the new or edited children
+        // in the tree and update the summaries of this task and its ancestors,
+        // without rebuilding the tree
+        if (cycle.type === 'initial')
+            return;
+        await this.rebuild_children();
+        await this.tree.update_nodes(this.lineage);
+    }
+    //
+    //Returns the sorting order that places a new child after the last child of
+    // this task. The children are read from the given (list view) panel rather
+    // than from this node, as the panel reflects the database after every review
+    // while this node's children go stale when the tree is refreshed
+    get_next_sorter(panel) {
+        //
+        //The tick marks of the panel's orientation axis are the primary keys of
+        // the children
+        const keys = (panel.axes[panel.orientation].ticks ?? []).map(tick => tick.mark);
+        //
+        //Get the sorting orders of the children
+        const sorters = keys.map(key => Number(panel.get_value(Number(key), 'sorter')));
+        //
+        //The new child goes one after the last; if there are no children, it is
+        // the first, at 0 (as in the crud operations of the tree)
+        return sorters.length === 0 ? 0 : Math.max(...sorters) + 1;
+    }
+}
+//
+//The type of tree used for modelling the assignment hierarchy
+export class tree_assignment extends tree_sql {
+    tracker;
+    //
+    constructor(
+    //The assignment tree was designed to support the Tracker app.
+    tracker, 
+    //
+    //The sql that returns the nodes of this tree. Typically this is read from 
+    //the sql file, tracker.sql
+    treeview, 
+    //
+    options) {
+        //
+        //Compile the sqls for this assignment
+        //
+        //
+        //The sql for the driving the editor panel has 3 fields: primary key,
+        // name and description. The exact form of the sql depends on whether
+        //we are inseting or updating records. Note that the parent and sorting 
+        // fields are hidden
+        const editor = 'select assignment, name, description, parent, sorter, modified_date from assignment';
+        //
+        //The query for driving the list view, thus expossing more ields than a node
+        //can accomodate
+        const listview = 'select assignment, name, description, parent, sorter, modified_date from assignment order by sorter asc';
+        //
+        //Now put the sql pieces together
+        const sql = { treeview, listview, editor };
+        //
+        //The dabase and entity names that this node represent are 'tracker' and 'assignment
+        //The column in the sql used as the row index is 'assignment'
+        //The column in the sql used as the parent row inde is 'parent'
+        //The column used for soring children  is 'sorter'
+        super('tracker_current', 'assignment', sql, 'assignment', 'parent', 'sorter', tracker, options);
+        this.tracker = tracker;
+    }
+    //
+    //Create a child (task) node
+    create_child(value, parent_node) {
+        return new task(value, parent_node, this);
+    }
+    //
+    //Get the edited node value of the identofied noe;s pirmary key of this tree, 
+    // given the input panel
+    get_edited_value(id, panel) {
+        //
+        //The node value has a minimum of 4 components: key, name, sorter and description
+        //There may be more components depending on the node_value's extension
+        //
+        //Apply the get_value function to get the minimum 4 field values
+        //
+        //Get the name field value
+        const name = panel.get_value(id, 'name');
+        //
+        //Get the sorter field value
+        const sorter = Number(panel.get_value(id, 'sorter'));
+        //
+        //Get the description
+        const description = panel.get_value(id, 'description');
+        //
+        //Compile the value components into a unified value structure. NB. For a
+        // new node (a) the number of children is 0 and (b) the completion
+        // statis is no, and it is the only one that is new  
+        // number of children
+        const value = { id, name, sorter, description, child_count: 0, status: 'no', newsflash: 1 };
+        //
+        //Return the value
+        return value;
+    }
+    //
+    //Returns an sql that selects the children of a given parent assignment node and
+    // intern, ordered by the sorter field. For the assignment case, the sql was read
+    // from an external ready to be completed with the id
+    get_conditioned_sql(assignment) {
+        //
+        //There is no selection; we want the children of the parent
+        return this.fill_sql(assignment, undefined);
+    }
+    //
+    //Returns an sql that selects the identified assignments, wherever they are
+    // in the tree. All subtrees are built (i.e., the parent is null) and the
+    // selection picks the listed ones
+    get_selection_sql(ids) {
+        //
+        return this.fill_sql(undefined, ids);
+    }
+    //
+    //Fill in the parameters of the tree view sql: the parent, the logged in
+    // intern and the selection
+    fill_sql(parent, selection) {
+        //
+        //Compile the string to replace the parent with
+        const parent_str = parent == undefined ? 'null' : String(parent);
+        //
+        //Access the intern's primary key from user data.
+        const intern_number = this.tracker.user.iuser?.user;
+        //
+        //If the intern is undefined, then use the 'null'; othersise use the string version of the number
+        const intern_str = intern_number === undefined ? 'null' : String(intern_number);
+        //
+        //The selection is a quoted, comma separated list of the ids, or null. (The
+        // ids are numbers, so they need no escaping)
+        const selection_str = selection === undefined ? 'null' : `'${selection.map(id => Number(id)).join(',')}'`;
+        //
+        //Replace the parameters
+        return this.sql.treeview
+            .replace(':parent', parent_str)
+            .replace(':intern', intern_str)
+            .replace(':selection', selection_str);
+    }
+    //
+    //Complete the design of a node for this tree. For instance, in the case of 
+    // the assignment tree, the following extra node fields are needed: the
+    // children of a node, the completed assigments, access to description on 
+    // hover, etc.  
+    complete_node(node, value) {
+        //
+        //
+        //Destructure the assignment node value
+        //(The child node constructor has already set the name and sorter)
+        const { child_count, status, newsflash: new_count } = value;
+        //
+        //Show the number of children if necessary
+        if (child_count > 0)
+            this.create_element('span', node.summary, { className: 'children', textContent: `(${child_count})` });
+        //
+        //Create a checkbox and use the status to mark it, unless the node is
+        // partially completed. (Do not return early for partial nodes, as the
+        // newsflash below must be shown for every node; otherwise news would
+        // appear to stop propagating at partially completed ancestors)
+        if (status !== 'partial') {
+            //
+            //The completed status is either yes or no. Create a checkbox for it
+            const checkbox = this.create_element('input', node.summary, { type: 'checkbox' });
+            //
+            //The box is either checked or not, depending on the completed status
+            if (status === 'yes')
+                checkbox.checked = true;
+            else
+                checkbox.checked = false;
+            //
+            //If this is a parent node, the checkbox cannot be set manually
+            if (child_count > 0)
+                checkbox.disabled = true;
+            //
+            //The checkbox can be set manually and an event listener attached 
+            else {
+                checkbox.disabled = false;
+                //
+                checkbox.onchange = async () => await this.onfinish(node, checkbox.checked);
+            }
+        }
+        //
+        //If a newsflash needs to bereported...
+        if (new_count > 0)
+            this.create_element('span', node.summary, { className: 'newsflash', textContent: `${new_count}` });
+    }
+    //
+    //Another node may be selected only when we are done with the description
+    // of the node being edited, i.e., it has no unsaved changes
+    async may_select(next) {
+        //
+        return await this.tracker.description.may_leave(next);
+    }
+    //
+    //Before an assignment record is written, ensure that its description is
+    // not empty, as every assignment must have one, then check the labels as
+    // any sql tree does
+    async on_before_write(labels) {
+        //
+        //Find the description label, if any.
+        const label = labels.find(([, ename, cname]) => ename === 'assignment' && cname === 'description');
+        //
+        //An empty description is not allowed. (The questionnaire treats an empty
+        // string as null)
+        if (label && String(label[0] ?? '').trim() === '')
+            throw new mutall_error('Please enter a description; an assignment cannot be saved without one');
+        //
+        //Leave the modification date to the database
+        this.remove_modified_date(labels);
+        //
+        //Check for duplicate names, etc.
+        await super.on_before_write(labels);
+    }
+    //
+    //Remove any modification date from the given labels. The database stamps
+    // assignment.modified_date itself (default current_timestamp on update
+    // current_timestamp), with the same clock as the visit dates it is compared
+    // with to report news. A written value, e.g., the old one from an editor or
+    // the browser's time, would override that stamp, so none may be written
+    remove_modified_date(labels) {
+        //
+        //Remove the labels from the last to the first, so that removing one does
+        // not shift those still to be checked
+        for (let i = labels.length - 1; i >= 0; i--)
+            if (labels[i][1] === 'assignment' && labels[i][2] === 'modified_date')
+                labels.splice(i, 1);
+    }
+    //
+    //After an update or insert operation, record a visit by the logged in intern
+    // to each of the given nodes
+    async on_after_upsert(nodes) {
+        //
+        //Get the logged in intern's primary key
+        const intern = this.tracker.user.iuser?.user;
+        //
+        //Discontinue if no user is logged in.
+        if (!intern)
+            return;
+        //
+        //Use the given nodes to generate labels
+        const labels = [...this.collect_visit_labels(nodes, intern)];
+        //
+        //Use the questionnaire subsystem to write the data to the current database
+        const result = await this.exec_php('questionnaire', [this.dbname], 'load_common', [labels]);
+        //
+        //Verify that the writing was successful, throwing an error if not
+        if (result !== 'ok')
+            throw new mutall_error(result);
+    }
+    //
+    //Collect labels for recording visits. For each node we need one visit entry.
+    //A visit requires 3 labels: the visit, the current intern and the assignment
+    *collect_visit_labels(nodes, intern) {
+        //
+        //Loop through all the nodes and for each node...
+        for (const node of nodes) {
+            //
+            //...collect the 3 visitor labels
+            //
+            //Collect the assignment primary key. NB. node.id is the alias
+            yield [node.id, 'assignment', 'assignment', [node.id]];
+            //
+            //Collect the null visit, thus forcing a write to the visit table using the
+            //current time stamp
+            yield [null, 'visit', 'visit', [node.id]];
+            //
+            //Collect the intern's primary key
+            yield [intern, 'intern', 'intern', [node.id]];
+        }
+    }
+    //
+    //When the finish checkbox of a node oischecked or unchecked the end date is
+    //uodate the current stamp if chedked; otherwise it is set to end of time
+    //9999-12-31
+    async onfinish(node, checked) {
+        //
+        //Collect the onfinish labels
+        const labels = [...this.collect_onfinish_labels(node, checked)];
+        //
+        //Get the current database
+        const db = this.get_dbase();
+        //
+        //Write the labels
+        const result = await this.exec_php('questionnaire', [db.name], 'load_common', [labels]);
+        //
+        //Check the results
+        if (result !== 'ok')
+            throw new mutall_error(result);
+        //
+        //Update the status and news of the node and its ancestors, without
+        // rebuilding the tree
+        await this.update_nodes(node.lineage);
+    }
+    //
+    //The current moment as a MySQL datetime, in the machine's local time, e.g.,
+    //'2026-11-23 15:42:07'. Why here: the slimmed schema no longer has it, and
+    //only the tracker needs it, to date a finished assignment
+    stamp() {
+        //
+        //Pad a number to two digits, as MySQL expects, e.g., 7 gives '07'
+        const pad = (value) => String(value).padStart(2, '0');
+        //
+        //Format the current moment
+        const now = new Date();
+        return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    }
+    //
+    //Collect labels for writing to a database when the given node is checked or
+    //uncheked. This is not counted as a visit
+    *collect_onfinish_labels(node, checked) {
+        //
+        //Collect the node's primary key
+        yield [node.id, 'assignment', 'assignment'];
+        //
+        //Collect the parent. This is not necessary under normal circumstamnces
+        //but the questionnaite subsystem is still not ok with hierarchical
+        // situations. So help it to avoid nullifyng the parent of the node
+        yield [node.parent_node.id, 'assignment', 'parent'];
+        //
+        //Define the end date. It is the times stamp if checked; otherwise it
+        //is end of time
+        const end_date = checked ? this.stamp() : '9999-12-31';
+        //
+        //Collect the current time stamp
+        yield [end_date, 'assignment', 'end_date'];
+        //
+        //(The database stamps the modification date, so that the completion is
+        // reported as news to the other interns)
+    }
+}
+//Description is an extension of the markdown io (a text area whose text is
+// shown formatted, while being edited as plain Markdown). It shows the
+// description of the node being hovered over, and lets the user edit the
+// description of the selected node; leaving the text area saves the changes
+class description extends markdown {
+    tracker;
+    //
+    //The node whose description is being edited. It is set when editing starts,
+    // so that the changes are saved to that node even if, by the time the
+    // saving is done, another node has been selected
+    node;
+    //
+    //The description of the node when editing started, so that leaving the
+    // text area saves only real changes
+    original;
+    //
+    //The node of the last visit recorded by this text area, and when (in
+    // milliseconds, from performance.now) that recording finished. A visit is
+    // unique to an assignment, intern and second of the server's clock, so a
+    // save less than a second later must not record another one. (Measuring
+    // the elapsed time works whatever the offset between the browser's clock and
+    // the server's)
+    last_visit;
+    //
+    //The saving started by leaving the text area, if any. Selecting another
+    // node waits for it, as leaving the text area is what a click elsewhere
+    // does first
+    saving;
+    //
+    //The text whose saving failed last, so that the same failure is not
+    // reported twice (once on leaving the text area, then again on selecting
+    // another node)
+    failed_text;
+    //
+    constructor(proxy, tracker) {
+        super(proxy, tracker);
+        this.tracker = tracker;
+        //
+        //Set the height of the text area to fit that of its parent
+        this.textarea.style.height = '100%';
+        //
+        //Add the onblur event listener to the text area
+        this.textarea.onblur = async () => await this.onblur();
+    }
+    //
+    //Start editing the description of the given node
+    async edit(node) {
+        //
+        //(The tree selects another node only after any pending changes of the
+        // node being edited are saved; see may_leave)
+        //
+        //Remember the node being edited
+        this.node = node;
+        //
+        //Show its description, as the node may have been selected without
+        // hovering over it first (e.g., by the keyboard)
+        this.value = node.value.description;
+        //
+        //Remember it as shown by the text area (which normalises line breaks),
+        // so that leaving the text area saves only real changes
+        this.original = String(this.value ?? '');
+        //
+        //Put the description in edit mode and transfer the focus to it
+        this.mode = 'edit';
+        this.textarea.focus();
+    }
+    //
+    //Returns true if we are done with the node being edited, so that the given
+    // (next) node may be selected; otherwise the user is returned to the text
+    // area to correct the description
+    async may_leave(next) {
+        //
+        //Any node may be selected if no description is being edited, or if the
+        // same node is being selected again
+        if (!this.node || this.mode !== 'edit' || next === this.node)
+            return true;
+        //
+        //Wait for the saving started by leaving the text area, if any. (Its
+        // failure was reported to the user already)
+        await this.saving?.catch(() => { });
+        //
+        //Get the current text
+        const text = String(this.value ?? '');
+        //
+        //If it has not been saved, and it is not the text that just failed, try
+        // to save it now. (A failure is reported to the user)
+        if (text !== this.original && text !== this.failed_text)
+            await this.save_pending().catch(() => { });
+        //
+        //We are done if there are no unsaved changes...
+        if (String(this.value ?? '') === this.original)
+            return true;
+        //
+        //...otherwise return the user to the text area
+        this.textarea.focus();
+        return false;
+    }
+    //
+    //On leaving the text area, save the changes, if any
+    async onblur() {
+        //
+        //Save the changes, if any. If saving fails, the text area stays in edit
+        // mode with the user's text, so that it can be corrected (the error is
+        // reported to the user)
+        this.saving = this.save_pending();
+        await this.saving;
+        //
+        //If the user only switched away from the page (e.g., to another app on a
+        // phone), stay in edit mode, so that editing can continue on return
+        if (this.document.visibilityState === 'hidden' || !this.document.hasFocus())
+            return;
+        //
+        //If there are still unsaved changes (i.e., their saving failed earlier),
+        // stay in edit mode, so that they can be corrected
+        if (String(this.value ?? '') !== this.original)
+            return;
+        //
+        //Editing is finished
+        this.mode = 'normal';
+    }
+    //
+    //Save the changes to the description of the node being edited, if any, then
+    // update that node and the summaries of its ancestors, without rebuilding
+    // the tree
+    async save_pending() {
+        //
+        //Get the node being edited; there is nothing to save without one
+        const node = this.node;
+        if (!node)
+            return;
+        //
+        //Get the current text. If it was not changed, there is nothing to save.
+        // (Saving anyway would stamp the node as modified and record a visit
+        // every time the text area loses focus, e.g., when a menu is opened)
+        const text = String(this.value ?? '');
+        if (text === this.original)
+            return;
+        //
+        //Do not repeat a saving that failed with the same text; its failure has
+        // been reported already. (The text area loses focus again, e.g., when
+        // the error is shown, or when the user clicks elsewhere)
+        if (text === this.failed_text)
+            return;
+        //
+        //Save the changes to the database, noting the text if this fails
+        try {
+            await this.save_changes(node, text);
+        }
+        catch (error) {
+            this.failed_text = text;
+            throw error;
+        }
+        //
+        //The saved description is the new starting point
+        this.original = text;
+        this.failed_text = undefined;
+        //
+        //Update the node (e.g., its description, which is shown on hovering) and
+        // the summaries of its ancestors
+        await node.tree.update_nodes(node.lineage);
+    }
+    //
+    //Save the given description of the given node to the database
+    async save_changes(node, text) {
+        //
+        //Record a visit by the logged in intern, if any, unless one was recorded
+        // for this node less than a second ago
+        const intern = this.tracker.user.iuser?.user;
+        const recent = this.last_visit?.id === node.id && performance.now() - this.last_visit.time < 1000;
+        const visit = recent ? undefined : intern;
+        //
+        //Collect the labels
+        const labels = [...this.collect_description_labels(node, text, visit)];
+        //
+        //Let the tree check the labels as it does for any other writing of an
+        // assignment, e.g., refuse an empty description and leave the
+        // modification date to the database
+        await node.tree.on_before_write(labels);
+        //
+        //Write the labels
+        const result = await this.exec_php('questionnaire', [node.tree.dbname], 'load_common', [labels]);
+        //
+        //Check the results
+        if (result !== 'ok')
+            throw new mutall_error(result);
+        //
+        //Note when the visit, if any, was recorded; only a successful writing counts
+        if (visit)
+            this.last_visit = { id: node.id, time: performance.now() };
+    }
+    //
+    //Collect the labels for updating the description of the given node,
+    // including a visit by the given intern, if any
+    *collect_description_labels(node, text, intern) {
+        //
+        //Collect the assignment primary key
+        yield [node.id, 'assignment', 'assignment'];
+        //
+        //This label was introducced to sort a hoerarcgical issue with the
+        // questionnaire module.
+        yield [node.parent_node.id, 'assignment', 'parent'];
+        //
+        //Collect the description
+        yield [text, 'assignment', 'description'];
+        //
+        //There is no visit without an intern
+        if (!intern)
+            return;
+        //
+        //Collect the intern details
+        yield [intern, 'intern', 'intern'];
+        //
+        //Force a visit
+        yield [null, 'visit', 'visit'];
+    }
+}

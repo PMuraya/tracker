@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Assignments</title>
+         <!--
+        Styling the zones in the editor dialog box-->
+        <link rel="stylesheet" href="../../../schema/v/zone/zone.css">
+        <!--
+        Styling the tree view-->
+        <link rel="stylesheet" href="../../../schema/v/tree/tree.css">
+        <!--
+        Styling required to support yeh grid layout-->
+        <link rel="stylesheet" href="tracker.css">
+        <!--
+        Styling for ios-->
+        <link rel="stylesheet" href="../../../schema/v/io/io.css">
+        
+        <script type="module">
+            //
+            //Import the tracker class. In future, Tracker wil be removed from
+            //the tree to a standalone file in tgis folder, but that wil meean
+            //developing operations as an interface of node, so that every node 
+            // will carry out these operaions that deends on underlying tree 
+            // technology
+            import {tracker} from "./tracker.js"
+            //
+            //Create an instance of tracker, called Tracker 
+            export const Tracker = new tracker();
+            //
+            //Complete tracker construction, for cases that need asynchronous
+            //operations
+            await Tracker.initialize();
+            //
+            //Show/Review the tree
+            await Tracker.review();
+            //
+            //Expose Tracker to the HTML
+            window.tracker = Tracker;
+        </script>
+    </head>
+
+    <body>
+        <div id="header">
+            <a href="http://localhost/metavisuo/v/code/metavisuo.php?db=tracker_vurrent">Show the Assignments Database</a>
+            <!--
+            Onclick toggle the the node identifiers-->
+            <button onclick="tracker.toggle_ids(this)">Show Ids</button>
+
+            <!--Place holder for the user/logon/logout subsystem-->
+            <div id="user"></div>
+            <!--
+            Mark all the nodes as visited no-->
+            <button onclick="tracker.mark_as_visited()">Mark as Visited</button>
+            
+        </div>
+        
+        <div id="treeview"></div>
+
+        <div id="listview"></div>
+        
+        <div id="description"></div>
+
+        <!--A spare area for future use-->
+        <div id="other"></div>
+                
+        <div id="footer">
+            <ul>
+                <li><span>Gathondu, A.</span>:Database & Treeview Designs</li>
+                <li><span>Evis</span>: Usability Assessment & Quality Control</li>
+                <li><span>Moses</span>:Rich Node Panels</li>
+                <li><span>Kanyottu, J.</span>:Grid Layout</li>
+                <li><span>Joy</span>: Context Menu Positioning</li>
+                <li><span>Ian</span>: Hovering to Show Node Details</li>
+            </ol>
+             
+        </div>
+
+    </body>
+</html>

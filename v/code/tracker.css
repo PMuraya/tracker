@@ -1,0 +1,213 @@
+/*
+For percentatages to make sense, assume the whole page is covered by html and body*/
+html, body{
+    height:100%;
+    width:100%
+}
+
+/*
+The body is the grid container*/
+body{
+    display:grid;
+    /*
+    Use the template areas method for specifying the different sections*/
+    grid-template-areas: 
+        'header header header'
+        'treeview description other'
+        'treeview listview listview'
+        'footer footer footer';
+    grid-template-columns: 40% 30% 30%;
+    grid-template-rows: 5% 25% 65% 5%;
+}
+
+/*
+Styles that apply to all sections*/
+#header, #treeview, #listview, #footer{
+    /*
+    Mark each section with a thin solid border*/
+    border: 1px solid black;
+    /*
+    Scroll the overflows if necessary*/
+    overflow: auto;
+}
+
+#header{
+    grid-area:header
+}
+
+#treeview{
+    grid-area:treeview;
+}
+
+#listview{
+    grid-area:listview
+}
+
+#other{
+    grid-area:other
+}
+
+#description{
+    grid-area:description
+}
+/*
+Fit the list view table in that area section*/
+#listview table{
+    table-layout:fixed;
+} 
+
+#footer{
+    grid-area:footer
+}
+/*
+Credits in the footer are shown inline*/
+#footer li{
+    display:inline;
+    margin-right:2ch
+}
+/*Highlight he contributors*/
+#footer li span{
+    color:blue
+}
+/*
+Styling the newsflash badge
+The badge is a compact pill containing the news count. */
+.newsflash {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 7px;
+    border-radius: 11px;
+    background:green;
+    color: white;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+}
+/*
+All nodes of the header are shown as inline elements*/
+#header *{
+    display:inline   
+}
+/*
+Phone layout. On a narrow screen the 3-column desktop grid squeezes the tree 
+into a strip where names wrap word by word, and the list view columns shrink to
+ellipses. Instead, stack the sections in one column, each with the room it 
+needs, and let wide content scroll sideways inside its own section*/
+@media (max-width: 700px) {
+    /*
+    The page grows with its content and scrolls as a whole, instead of being
+    divided into fixed percentages of the screen height*/
+    html, body {
+        height: auto;
+    }
+    body {
+        margin: 0;
+        grid-template-areas:
+            'header'
+            'treeview'
+            'description'
+            'listview'
+            'footer';
+        grid-template-columns: 100%;
+        grid-template-rows: auto;
+        row-gap: 8px;
+        font-size: 16px;
+    }
+    /*
+    The spare area is empty, so it does not take up a row on a phone*/
+    #other {
+        display: none;
+    }
+    /*
+    The header controls wrap onto as many rows as they need, spaced for fingers*/
+    #header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 8px;
+    }
+    #header button {
+        min-height: 40px;
+        padding: 0 12px;
+    }
+    /*
+    The tree takes most of the screen, scrolling within itself so that the 
+    description and list view stay reachable below it*/
+    #treeview {
+        max-height: 60vh;
+        padding: 4px;
+    }
+    /*
+    Indent child nodes less, so that deep nodes keep room for their names*/
+    #treeview details details {
+        padding-left: 14px;
+    }
+    /*
+    Make each node a comfortable tap target*/
+    #treeview summary {
+        padding: 6px 0;
+    }
+    /*
+    Show the description in full width, tall enough to read and edit*/
+    #description {
+        min-height: 25vh;
+    }
+    #description textarea {
+        width: 100%;
+        box-sizing: border-box;
+        font-size: 16px;
+    }
+    /*
+    Let the list view columns take their natural widths and scroll sideways,
+    rather than squeezing every column to an ellipsis*/
+    #listview {
+        overflow-x: auto;
+    }
+    #listview table {
+        table-layout: auto;
+        width: max-content;
+        min-width: 100%;
+    }
+    #listview td {
+        max-width: 60vw;
+    }
+    /*
+    The credits list wraps and takes little room*/
+    #footer {
+        font-size: 13px;
+        padding: 4px 8px;
+    }
+    #footer ul {
+        margin: 0;
+        padding: 0;
+    }
+    /*
+    Popups (context menu and editor) are normally placed next to the node 
+    that called them. On a phone that can push them off screen, so show them 
+    as a panel across the top of the screen instead. (The important flags 
+    override the inline position set by the script)*/
+    #menu, #editor {
+        position: fixed !important;
+        left: 8px !important;
+        right: 8px !important;
+        top: 8px !important;
+        width: auto;
+        max-height: calc(100vh - 16px);
+        overflow: auto;
+        box-sizing: border-box;
+    }
+    #menu button, #editor button {
+        min-height: 40px;
+        min-width: 80px;
+    }
+    /*
+    Keep the editor's inputs within the screen; they are sized for a desktop*/
+    #editor input[type=text], #editor input[type=number], #editor textarea {
+        max-width: 70vw;
+        box-sizing: border-box;
+    }
+}

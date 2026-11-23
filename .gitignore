@@ -1,0 +1,10 @@
+# Track only the live code in v/
+/*
+!/v/
+!/.gitignore
+
+# Dependencies, editor files and runtime logs
+node_modules/
+.vscode/
+log.xml
+errors.html
