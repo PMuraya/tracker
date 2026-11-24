@@ -2,7 +2,7 @@ import {view, mutall_error, myalert, basic_value, database} from "../../../schem
 import {user, search_user} from "../../../schema/v/code/user.js";
 import {textarea, markdown} from "../../../schema/v/io/io.js";
 import {tree_sql, child, tree_options, node_value, sql, node} from "../../../schema/v/tree/tree.js";
-import {panel, panel_options, tick_option, cycle} from "../../../schema/v/zone/zone.js";
+import {panel, panel_options, cycle} from "../../../schema/v/zone/zone.js";
 import {label} from "../../../schema/v/code/questionnaire.js";
 
 //
@@ -211,15 +211,20 @@ order by
         //The parent of the panel is this task 
         const parent: view | undefined = this;
         //
-        //Hide the perent field. 
+        //Options for the list view panel
         const options: panel_options = {}
-
-        //Hide the 'parent' and sorter tick marks
-        const topt1:tick_option = ['parent', {hidden:true}];
         //
-        //
-        //Options for hidding certain column names
-        options.ticks = [topt1];
+        //Hide the technical columns, so the table shows only what a person
+        //reads: name, description and start date. Why hidden, not dropped:
+        //the creator still needs the parent and sorter to place a new child,
+        //and finishing a task (its end date) is done with the tree's tick box.
+        //(The modified date is stamped by the database)
+        options.ticks = [
+            ['parent', {hidden:true}],
+            ['sorter', {hidden:true}],
+            ['modified_date', {hidden:true}],
+            ['end_date', {hidden:true}]
+        ];
         //
         //Add the option for initializing the creator panel (of the list view) and
         //refreshing the tree view after reviews

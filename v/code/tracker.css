@@ -51,10 +51,35 @@ Styles that apply to all sections*/
     grid-area:description
 }
 /*
-Fit the list view table in that area section*/
+Let the list view's columns take the room their content needs, e.g., a long
+description gets more width than a date, instead of equal (fixed) shares*/
 #listview table{
-    table-layout:fixed;
-} 
+    table-layout:auto;
+    width:auto;
+}
+/*
+Wrap long names and descriptions onto more lines instead of cutting them off
+with "...". (Zone keeps cells to one line by default)*/
+#listview td{
+    white-space:normal;
+    overflow-wrap:anywhere;
+    text-overflow:clip;
+    vertical-align:top;
+    max-width:40ch;
+}
+/*
+A date box needs room for its whole date and its calendar button, e.g., the
+new-record row's start date, which a plain date column would cut off*/
+#listview input[type=date]{
+    min-width:9.5em;
+}
+/*
+The editing radios in the margins need only the room of their button. Why
+:has(): the header row's cells are margins too, and must keep their width*/
+#listview td.margin:has(input[type=radio]){
+    width:1px;
+    white-space:nowrap;
+}
 
 #footer{
     grid-area:footer
