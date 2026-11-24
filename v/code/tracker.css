@@ -86,6 +86,17 @@ Keep each label on one line; the radio columns then widen just enough*/
     padding:0 4px;
 }
 /*
+Keep the name and description boxes wide enough to type in, even when a task
+has no children and only the header and new-record row size the columns,
+e.g., under "mytest". Why max(): zone makes boxes fill their column (100%);
+this adds a floor, so longer text still widens the column as before*/
+#listview td input[type=text]{
+    min-width:max(100%, 14em);
+}
+#listview td textarea{
+    min-width:max(100%, 22em);
+}
+/*
 A date box needs room for its whole date and its calendar button, e.g., the
 new-record row's start date, which a plain date column would cut off*/
 #listview input[type=date]{
