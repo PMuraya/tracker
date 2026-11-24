@@ -400,6 +400,12 @@ export class tree_assignment extends tree_sql {
         if (child_count > 0)
             this.create_element('span', node.summary, { className: 'children', textContent: `(${child_count})` });
         //
+        //Mark a node with no children as empty from the start, so that it does
+        //not show the open symbol (see tree.css). Why here: the tree only learns
+        //a node's children when it is first opened, but the count is known now
+        if (child_count === 0)
+            node.details.classList.add('empty');
+        //
         //Create a checkbox and use the status to mark it, unless the node is
         // partially completed. (Do not return early for partial nodes, as the
         // newsflash below must be shown for every node; otherwise news would
