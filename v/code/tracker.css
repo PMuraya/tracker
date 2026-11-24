@@ -68,6 +68,24 @@ with "...". (Zone keeps cells to one line by default)*/
     max-width:40ch;
 }
 /*
+Label the two radio columns in the header row, which zone leaves empty: the
+left radio opens a row for editing, the right one saves it (and saves the
+new-record row at the bottom). Why CSS: zone has no option for header captions*/
+#listview tr:first-child > td:first-child::after{
+    content:'Edit';
+}
+#listview tr:first-child > td:last-child::after{
+    content:'Save';
+}
+/*
+Keep each label on one line; the radio columns then widen just enough*/
+#listview tr:first-child > td:first-child,
+#listview tr:first-child > td:last-child{
+    white-space:nowrap;
+    overflow-wrap:normal;
+    padding:0 4px;
+}
+/*
 A date box needs room for its whole date and its calendar button, e.g., the
 new-record row's start date, which a plain date column would cut off*/
 #listview input[type=date]{
