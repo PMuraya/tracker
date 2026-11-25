@@ -1,0 +1,16 @@
+{
+  "extends": "../../../../schema/v/code/tsconfig.json",
+  //
+  //The service worker runs in a worker, not a page, and not in Node. Why its
+  //own folder: VS Code reads only a folder's tsconfig.json, so the worker gets
+  //the worker types here instead of the page's
+  "compilerOptions": {
+    "lib": ["webworker", "esnext"],
+    "types": [],
+    //
+    //Put tracker_worker.js in the code folder, beside the page, because a
+    //worker only controls pages in its own folder and below
+    "outDir": ".."
+  },
+  "files": ["tracker_worker.ts"]
+}
