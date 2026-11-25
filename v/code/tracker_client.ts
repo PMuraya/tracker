@@ -204,12 +204,14 @@ export class tracker extends view{
     //
     //Subscribe this device to alerts of changes to the tracker, from the
     //"Alert me to changes" button. The user must be logged in, so that the
-    //subscription belongs to someone, e.g., intern 1268
+    //subscription belongs to someone, e.g., intern 21
     async subscribe():Promise<void>{
         //
-        //Ask the user to log in first
-        const user_id:number|undefined = this.user.iuser?.user;
-        if (!user_id){
+        //Ask the user to log in first. (The tracker's login gives the intern
+        //number, e.g., 21, not the mutall_users user number; the tracker's
+        //server class finds the user)
+        const intern:number|undefined = this.user.iuser?.user;
+        if (!intern){
             myalert('Please log in first, then click "Alert me to changes" again');
             return;
         }
@@ -222,7 +224,7 @@ export class tracker extends view{
         }
         //
         //Subscribe with the server's public key, and save the subscription on
-        //the server for this user and the tracker. Why userVisibleOnly:
+        //the server for this intern. Why userVisibleOnly:
         //browsers require every push to show a notification
         let subscription:PushSubscription;
         try{
@@ -232,7 +234,7 @@ export class tracker extends view{
                 userVisibleOnly:true,
                 applicationServerKey:tracker.key_bytes(key)
             });
-            await this.call_server('schema', 'push_subscribe', ['tracker', user_id, subscription.toJSON()]);
+            await this.call_server('tracker', 'subscribe', [intern, subscription.toJSON()]);
         }
         //
         //Tell the user why it failed, e.g., the server is down, or a private
