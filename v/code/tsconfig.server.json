@@ -1,0 +1,7 @@
+{
+  //
+  //The tracker's part of the mutall application server, which runs in Node.
+  //It shares the server's settings, e.g., Node's way of finding packages
+  "extends": "../../../schema/v/server/tsconfig.json",
+  "files": ["tracker_server.ts"]
+}

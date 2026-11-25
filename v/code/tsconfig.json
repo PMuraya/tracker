@@ -1,4 +1,8 @@
 {
-  "extends": "../../../schema/v/code/tsconfig.json"
-  
+  "extends": "../../../schema/v/code/tsconfig.json",
+  //
+  //The page. The server and worker files run elsewhere (Node, the service
+  //worker), so they have their own settings: tsconfig.server.json and
+  //tsconfig.worker.json
+  "exclude": ["node_modules", "tracker_server.ts", "tracker_worker.ts"]
 }

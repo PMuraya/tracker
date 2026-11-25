@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Tracker: offline</title>
+        <!--
+        The page the tracker's service worker shows when there is no network.
+        It needs no other file, except the cached icon-->
+        <style>
+            body{font-family:system-ui, sans-serif; display:grid; place-items:center; min-height:90vh; margin:0 16px; color:#223; text-align:center;}
+            img{width:96px; height:96px;}
+            button{font-size:1rem; padding:10px 20px; margin-top:12px;}
+        </style>
+    </head>
+    <body>
+        <div>
+            <img src="icon-192.png" alt="">
+            <h1>You are offline</h1>
+            <p>The tracker needs the network to show the assignments.<br>Check your connection, then try again.</p>
+            <button onclick="location.reload()">Try again</button>
+        </div>
+    </body>
+</html>

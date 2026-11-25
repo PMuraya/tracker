@@ -45,6 +45,14 @@ export class tracker extends view{
     //The description text area
     public description:description;
     //
+    //The address of the mutall application server, which pushes the alerts,
+    //e.g., "http://localhost:3000" on this PC. (Change it to the remote server's
+    //address when the tracker is hosted)
+    static app_server:string = 'http://localhost:3000';
+    //
+    //This device's push subscription, if it asked to be alerted to changes
+    public subscription?:PushSubscription;
+    //
     //The authoriser url is required here to force compiling the authoriser.ts
     constructor(){
         //
@@ -109,6 +117,169 @@ export class tracker extends view{
         this.treeview!.show_ids = button.classList.contains('show_ids');
     }
     //
+    //Call a method of an app's class on the mutall application server and
+    //return its result, e.g., call_server('schema', 'push_public_key', [])
+    //gives "BCLIKHJD93o1...". Why a helper: every call is a POST of the method
+    //arguments that replies {ok, result}, as with the PHP index.php
+    async call_server(app:string, method:string, margs:Array<any>):Promise<any>{
+        //
+        //Post the arguments to /<app>/<method>
+        const response:Response = await fetch(`${tracker.app_server}/${app}/${method}`, {
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({margs})
+        });
+        //
+        //Return the result, or throw the server's error
+        const output:{ok:boolean, result:any} = await response.json();
+        if (!output.ok){
+            throw new Error(output.result);
+        }
+        return output.result;
+    }
+    //
+    //Start the installable app (PWA) parts: register the service worker, clear
+    //the alerts of changes the user is now seeing, and show the "Alert me to
+    //changes" button if this device is not yet subscribed. Why it never throws:
+    //the tracker must work even where these parts cannot, e.g., an old browser
+    async start_pwa():Promise<void>{
+        //
+        //Discontinue if the browser has no service workers
+        if (!('serviceWorker' in navigator)){
+            return;
+        }
+        //
+        //Register the worker and read this device's subscription, if any
+        try{
+            const registration:ServiceWorkerRegistration = await navigator.serviceWorker.register('./tracker_worker.js');
+            this.subscription = (await registration.pushManager.getSubscription()) ?? undefined;
+            //
+            //Clear the alerts now, and whenever the user comes back to the page
+            await this.clear_alerts(registration);
+            document.addEventListener('visibilitychange', async ():Promise<void> => {
+                if (document.visibilityState === 'visible'){
+                    await this.clear_alerts(registration);
+                }
+            });
+        }
+        catch(error){
+            console.error('The tracker service worker failed to start:', error);
+        }
+        //
+        //Show the subscribe button only where it is needed
+        this.show_alert_button();
+    }
+    //
+    //Clear the dot on the app's icon and close the tracker's notifications,
+    //since the user is now looking at the changes, e.g., after reopening the
+    //tracker from its icon
+    async clear_alerts(registration:ServiceWorkerRegistration):Promise<void>{
+        //
+        //Clear the dot where the Badging API exists
+        if ('clearAppBadge' in navigator){
+            await navigator.clearAppBadge().catch(():void => {});
+        }
+        //
+        //Close the notifications
+        const notifications:Array<Notification> = await registration.getNotifications();
+        for (const notification of notifications){
+            notification.close();
+        }
+    }
+    //
+    //Show the "Alert me to changes" button only if this device can receive
+    //pushes and has not subscribed yet
+    show_alert_button():void{
+        //
+        //Get the button; a page without it has nothing to show
+        const button:HTMLElement|null = document.querySelector('#alert_me');
+        if (button === null){
+            return;
+        }
+        //
+        //Hide it if pushes are not possible or already subscribed
+        const possible:boolean = 'serviceWorker' in navigator && 'PushManager' in window;
+        button.hidden = !possible || this.subscription !== undefined;
+    }
+    //
+    //Subscribe this device to alerts of changes to the tracker, from the
+    //"Alert me to changes" button. The user must be logged in, so that the
+    //subscription belongs to someone, e.g., intern 1268
+    async subscribe():Promise<void>{
+        //
+        //Ask the user to log in first
+        const user_id:number|undefined = this.user.iuser?.user;
+        if (!user_id){
+            myalert('Please log in first, then click "Alert me to changes" again');
+            return;
+        }
+        //
+        //Ask for permission to show notifications
+        const permission:NotificationPermission = await Notification.requestPermission();
+        if (permission !== 'granted'){
+            myalert('Alerts need permission to show notifications; it was not given');
+            return;
+        }
+        //
+        //Subscribe with the server's public key, and save the subscription on
+        //the server for this user and the tracker. Why userVisibleOnly:
+        //browsers require every push to show a notification
+        let subscription:PushSubscription;
+        try{
+            const registration:ServiceWorkerRegistration = await navigator.serviceWorker.ready;
+            const key:string = await this.call_server('schema', 'push_public_key', []);
+            subscription = await registration.pushManager.subscribe({
+                userVisibleOnly:true,
+                applicationServerKey:tracker.key_bytes(key)
+            });
+            await this.call_server('schema', 'push_subscribe', ['tracker', user_id, subscription.toJSON()]);
+        }
+        //
+        //Tell the user why it failed, e.g., the server is down, or a private
+        //window, which has no push service
+        catch(error:any){
+            myalert(`Alerts could not be set up: ${error?.message ?? error}`);
+            return;
+        }
+        //
+        //Remember it, and hide the button
+        this.subscription = subscription;
+        this.show_alert_button();
+        myalert('This device will now be alerted when the assignments change');
+    }
+    //
+    //Convert a URL-safe base 64 key to the bytes that pushManager.subscribe()
+    //expects, e.g., "BCLI..." gives 65 bytes
+    static key_bytes(key:string):Uint8Array<ArrayBuffer>{
+        //
+        //Restore the standard base 64 letters and padding
+        const padding:string = '='.repeat((4 - key.length % 4) % 4);
+        const base64:string = (key + padding).replace(/-/g, '+').replace(/_/g, '/');
+        //
+        //Decode the text to bytes
+        const text:string = atob(base64);
+        const bytes:Uint8Array<ArrayBuffer> = new Uint8Array(text.length);
+        for (let i:number = 0; i < text.length; i++){
+            bytes[i] = text.charCodeAt(i);
+        }
+        return bytes;
+    }
+    //
+    //Tell the server that the assignments have changed, so that it alerts the
+    //other subscribed devices, e.g., after saving a description. Why it is not
+    //awaited and never throws: the user's saving must not wait for, or fail
+    //because of, the alerts
+    notify_change():void{
+        //
+        //Name this device, so that it is not alerted to its own change
+        const sender:string|undefined = this.subscription?.endpoint;
+        //
+        //Call the server, only logging a failure, e.g., the server is down
+        this.call_server('tracker', 'changed', [sender]).catch((error:unknown):void => {
+            console.error('The tracker could not alert the others:', error);
+        });
+    }
+    //
     //Initialize the sql driver
     override async initialize():Promise<void>{
         //
@@ -138,6 +309,9 @@ export class tracker extends view{
         //Initialize the driver, thus setting the hierarchical entity and other
         //zone related matters
         await this.treeview.initialize();
+        //
+        //Start the installable app (PWA) parts: the service worker, the alerts
+        await this.start_pwa();
     }
     //
     //Review the tree hierarchy
@@ -268,6 +442,9 @@ order by
         if (cycle.type==='initial') return;
         await this.rebuild_children();
         await this.tree.update_nodes(this.lineage);
+        //
+        //Alert the other users
+        this.tree.tracker.notify_change();
     }
     //
     //Returns the sorting order that places a new child after the last child of
@@ -507,6 +684,11 @@ export class tree_assignment extends tree_sql{
         if (result!=='ok') throw new mutall_error(result)
     }
     //
+    //After the editor writes, or a node is moved, alert the other users
+    override async on_after_write():Promise<void>{
+        this.tracker.notify_change();
+    }
+    //
     //Collect labels for recording visits. For each node we need one visit entry.
     //A visit requires 3 labels: the visit, the current intern and the assignment
     *collect_visit_labels(nodes:Array<child>, intern:number):Generator<label>{
@@ -548,6 +730,9 @@ export class tree_assignment extends tree_sql{
         //Update the status and news of the node and its ancestors, without
         // rebuilding the tree
         await this.update_nodes(node.lineage);
+        //
+        //Alert the other users
+        this.tracker.notify_change();
     }
     //
     //The current moment as a MySQL datetime, in the machine's local time, e.g.,
@@ -759,6 +944,9 @@ class description extends markdown{
         //
         //Note when the visit, if any, was recorded; only a successful writing counts
         if (visit) this.last_visit = {id:node.id, time:performance.now()};
+        //
+        //Alert the other users
+        this.tracker.notify_change();
     }
     //
     //Collect the labels for updating the description of the given node,

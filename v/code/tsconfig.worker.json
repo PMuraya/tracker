@@ -1,0 +1,10 @@
+{
+  "extends": "../../../schema/v/code/tsconfig.json",
+  //
+  //The service worker runs in a worker, not a page, and not in Node
+  "compilerOptions": {
+    "lib": ["webworker", "esnext"],
+    "types": []
+  },
+  "files": ["tracker_worker.ts"]
+}

@@ -4,6 +4,12 @@
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Assignments</title>
+        <!--
+        The installable app (PWA): its manifest, colour and icons-->
+        <link rel="manifest" href="manifest.json">
+        <meta name="theme-color" content="#1f5f8b">
+        <link rel="icon" href="icon.svg" type="image/svg+xml">
+        <link rel="apple-touch-icon" href="icon-192.png">
          <!--
         Styling the zones in the editor dialog box-->
         <link rel="stylesheet" href="../../../schema/v/zone/zone.css">
@@ -24,7 +30,7 @@
             //developing operations as an interface of node, so that every node 
             // will carry out these operaions that deends on underlying tree 
             // technology
-            import {tracker} from "./tracker.js"
+            import {tracker} from "./tracker_client.js"
             //
             //Create an instance of tracker, called Tracker 
             export const Tracker = new tracker();
@@ -53,6 +59,10 @@
             <!--
             Mark all the nodes as visited no-->
             <button onclick="tracker.mark_as_visited()">Mark as Visited</button>
+            <!--
+            Subscribe this device to alerts of changes. The tracker hides it
+            where alerts are not possible, or already set up-->
+            <button id="alert_me" hidden onclick="tracker.subscribe()">Alert me to changes</button>
             
         </div>
         

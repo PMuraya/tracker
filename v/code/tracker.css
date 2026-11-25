@@ -143,7 +143,14 @@ The badge is a compact pill containing the news count. */
 /*
 All nodes of the header are shown as inline elements*/
 #header *{
-    display:inline   
+    display:inline
+}
+/*
+Keep hidden header controls hidden, e.g., the "Alert me to changes" button on
+a device that is already subscribed. Why: the inline rule above would
+otherwise override the hidden attribute*/
+#header [hidden]{
+    display:none
 }
 /*
 Phone layout. On a narrow screen the 3-column desktop grid squeezes the tree 
