@@ -22,10 +22,13 @@ export class tracker extends view {
     //The description text area
     description;
     //
-    //The address of the mutall application server, which pushes the alerts,
-    //e.g., "http://localhost:3000" on this PC. (Change it to the remote server's
-    //address when the tracker is hosted)
-    static app_server = 'http://localhost:3000';
+    //The address of the mutall application server, which pushes the alerts. It
+    //is on the same computer as the page, at port 3000, e.g.,
+    //"http://localhost:3000" on this PC, or "http://192.168.100.26:3000" for a
+    //phone on the office Wi-Fi. Why from the page's address: on a phone,
+    //"localhost" is the phone itself. (A hosted, https tracker may need a
+    //different address)
+    static app_server = `${location.protocol}//${location.hostname}:3000`;
     //
     //This device's push subscription, if it asked to be alerted to changes
     subscription;
