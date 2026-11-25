@@ -155,6 +155,11 @@ export class tracker extends view{
         //Register the worker and read this device's subscription, if any
         try{
             const registration:ServiceWorkerRegistration = await navigator.serviceWorker.register('./tracker_worker.js');
+            //
+            //Check for a newer worker now. Why: a phone kept running an old
+            //worker after tracker_worker.js changed, so the change only arrived
+            //later; a failed check is harmless, as the old worker keeps working
+            registration.update().catch(():void => {});
             const existing:PushSubscription|null = await registration.pushManager.getSubscription();
             this.subscription = existing === null ? undefined : await this.confirm_subscription(existing);
             //
