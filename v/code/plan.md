@@ -30,7 +30,7 @@ Why one name: there's no clash with the base classes, the rule is the same for e
 
 **Precedents:**
 - rapalla (`rapalla\v\code`): `server.ts` (Express + web-push), `sw.ts` + `tsconfig.sw.json`, `pwa.ts` `try_subscribe`, `ecosystem.config.cjs` (pm2);
-- the PHP `schema\v\code\index.php`: a class/method call returning `{ok, result}`, called from `exec_php_nonparam` in `mutall.ts`.
+- the PHP `schema\v\code\index.php`: a class/method call returning `{ok, result}`, called from `exec_php` in `mutall.ts` (the parametrized, type-checked version; `exec_php_nonparam` is only its untyped helper).
 
 ## 1. Schema changes (schema git repo)
 - **`schema\v\code\mutall.ts`:** gains `class nodejs extends mutall`, moved from `schema.ts`. Check that `mutall.ts` loads in Node; its only import is `library.js`, which is to be verified as type-only.
