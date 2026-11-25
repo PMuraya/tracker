@@ -130,7 +130,8 @@ export class tracker extends view {
         //Register the worker and read this device's subscription, if any
         try {
             const registration = await navigator.serviceWorker.register('./tracker_worker.js');
-            this.subscription = (await registration.pushManager.getSubscription()) ?? undefined;
+            const existing = await registration.pushManager.getSubscription();
+            this.subscription = existing === null ? undefined : await this.confirm_subscription(existing);
             //
             //Clear the alerts now, and whenever the user comes back to the page
             await this.clear_alerts(registration);
@@ -146,6 +147,31 @@ export class tracker extends view {
         //
         //Show the subscribe button only where it is needed
         this.show_alert_button();
+    }
+    //
+    //Return the browser's subscription once the server holds it for the
+    //logged-in intern, or undefined if it cannot be saved, so that the "Alert
+    //me" button shows again. Why resend on every load: the browser may hold a
+    //subscription the server never saved, e.g., when saving failed, and a
+    //different intern may now be logged in on this device. (Saving again only
+    //updates the same row.) With nobody logged in, the subscription is kept
+    async confirm_subscription(subscription) {
+        //
+        //Keep it as it is if nobody is logged in
+        const intern = this.user.iuser?.user;
+        if (!intern) {
+            return subscription;
+        }
+        //
+        //Save it on the server, reporting a failure only in the console
+        try {
+            await this.call_server('tracker', 'subscribe', [intern, subscription.toJSON()]);
+            return subscription;
+        }
+        catch (error) {
+            console.error('The alert subscription could not be confirmed:', error);
+            return undefined;
+        }
     }
     //
     //Clear the dot on the app's icon and close the tracker's notifications,
@@ -216,8 +242,10 @@ export class tracker extends view {
         }
         //
         //Tell the user why it failed, e.g., the server is down, or a private
-        //window, which has no push service
+        //window, which has no push service. Cancel the browser's subscription,
+        //if made, so that the browser and the server agree
         catch (error) {
+            await subscription?.unsubscribe().catch(() => { });
             myalert(`Alerts could not be set up: ${error?.message ?? error}`);
             return;
         }
