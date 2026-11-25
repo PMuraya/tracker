@@ -1,7 +1,8 @@
 //
 //The tracker's service worker. It runs in the browser even when the tracker is
 //closed: it shows a friendly page when there is no network, and turns the
-//server's pushes into a dot on the app's icon and one quiet notification.
+//server's pushes into a dot on the app's icon and one notification, which
+//sounds for every change.
 //The general service_worker class lives here for now; it moves to schema when
 //another app needs it
 //
@@ -114,14 +115,17 @@ class service_worker{
             await this.scope.navigator.setAppBadge().catch(():void => {});
         }
         //
-        //Show the notification quietly, replacing any earlier one of its tag
+        //Show the notification, replacing any earlier one of its tag. Why
+        //renotify: a replacement is otherwise shown silently, so a second
+        //change would go unnoticed; with it, every change sounds or vibrates
+        //as the device's notification settings say
         await this.scope.registration.showNotification(payload.title, {
             body:payload.body,
             tag:payload.tag,
             icon:this.options.icon,
-            silent:true,
+            renotify:true,
             data:{url:payload.url}
-        });
+        } as NotificationOptions);
     }
     //
     //Return the push's payload, e.g., the JSON sent by the server's push_send()

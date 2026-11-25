@@ -89,12 +89,15 @@ class service_worker {
             await this.scope.navigator.setAppBadge().catch(() => { });
         }
         //
-        //Show the notification quietly, replacing any earlier one of its tag
+        //Show the notification, replacing any earlier one of its tag. Why
+        //renotify: a replacement is otherwise shown silently, so a second
+        //change would go unnoticed; with it, every change sounds or vibrates
+        //as the device's notification settings say
         await this.scope.registration.showNotification(payload.title, {
             body: payload.body,
             tag: payload.tag,
             icon: this.options.icon,
-            silent: true,
+            renotify: true,
             data: { url: payload.url }
         });
     }
