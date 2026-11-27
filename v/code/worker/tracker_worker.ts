@@ -7,7 +7,8 @@
 //another app needs it
 //
 //What a push carries, e.g., {title:"Tracker", body:"Assignments have changed",
-//tag:"tracker_changed", url:"/tracker/v/code/tracker.html"}
+//tag:"tracker_changed", url:"tracker.html"}. The url is relative to the worker,
+//so it works wherever the app is hosted
 interface push_payload{
     title:string;
     body:string;

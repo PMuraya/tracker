@@ -31,13 +31,16 @@ export class tracker extends server{
     //
     //Alert every device subscribed to the tracker, except the sender, that the
     //assignments have changed, e.g., changed("https://fcm.googleapis.com/...")
-    //gives {sent:2, removed:0}. The client calls it after each saving
+    //gives {sent:2, removed:0}. The client calls it after each saving. The url
+    //is relative to the worker, e.g., "tracker.html" opens
+    //https://mutall.co.ke/pmuraya/tracker/v/code/tracker.html when hosted, and
+    //http://localhost/tracker/v/code/tracker.html on this PC
     async changed(sender?:string):Promise<{sent:number, removed:number}>{
         return await this.push_send('tracker', {
             title:'Tracker',
             body:'Assignments have changed',
             tag:'tracker_changed',
-            url:'/tracker/v/code/tracker.html'
+            url:'tracker.html'
         }, sender);
     }
 }

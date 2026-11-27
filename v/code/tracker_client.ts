@@ -46,12 +46,29 @@ export class tracker extends view{
     public description:description;
     //
     //The address of the mutall application server, which pushes the alerts. It
-    //is on the same computer as the page, at port 3000, e.g.,
-    //"http://localhost:3000" on this PC, or "http://192.168.100.26:3000" for a
-    //phone on the office Wi-Fi. Why from the page's address: on a phone,
-    //"localhost" is the phone itself. (A hosted, https tracker may need a
-    //different address)
-    static app_server:string = `${location.protocol}//${location.hostname}:3000`;
+    //is on the same computer as the page, e.g., "http://localhost:3000" on this
+    //PC, or "https://mutall.co.ke/app_server" when hosted. Why from the page's
+    //address: on a phone, "localhost" is the phone itself
+    static app_server: string = tracker.find_app_server();
+    //
+    //Work out the application server's address from the page's own address,
+    //e.g., "https://mutall.co.ke/app_server" for a page on mutall.co.ke, and
+    //"http://localhost:3000" for one on this PC. Why two forms: an https page
+    //may not call a plain http address, so a hosted site's web server (nginx)
+    //passes /app_server on to port 3000; a page on this PC, or on a phone
+    //tunnelled to it, calls port 3000 directly
+    static find_app_server(): string {
+        //
+        //A secure page calls the server through its own site, e.g.,
+        //"https://mutall.co.ke" gives "https://mutall.co.ke/app_server"
+        if (location.protocol === 'https:') {
+            return `${location.origin}/app_server`;
+        }
+        //
+        //Otherwise call port 3000 on the page's computer, e.g.,
+        //"http://localhost/tracker/..." gives "http://localhost:3000"
+        return `${location.protocol}//${location.hostname}:3000`;
+    }
     //
     //This device's push subscription, if it asked to be alerted to changes
     public subscription?:PushSubscription;
