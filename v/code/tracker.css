@@ -214,12 +214,32 @@ needs, and let wide content scroll sideways inside its own section*/
         padding: 2px 0;
     }
     /*
+    Lay a node out as a row of columns: the open button, the menu, then the
+    name, which wraps within its own column. Why: a wrapped name otherwise
+    starts its second line at the row's left edge, under the open button, so
+    it seems to belong to another level, e.g., "Tracker of Our Assignments"
+    split across two lines. Baseline alignment keeps the first line of the
+    name level with the buttons*/
+    #treeview summary {
+        display: flex;
+        align-items: baseline;
+    }
+    #treeview summary > * {
+        flex: none;
+    }
+    #treeview summary > .name {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    /*
     The open button (the node's status mark, e.g., ▶ before an unopened node)
     is a finger-sized square. Why: on a phone it was one narrow character, next
     to the menu, so a tap often hit the menu or the name instead, e.g., the
     name selects the node without opening it*/
     #treeview summary::before {
         display: inline-block;
+        flex: none;
         min-width: 40px;
         height: 40px;
         line-height: 40px;
