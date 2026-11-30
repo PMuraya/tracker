@@ -8,3 +8,7 @@ node_modules/
 .vscode/
 log.xml
 errors.html
+
+# Not tracker code: a note, and NetBeans' settings for this PC only
+v/code/gichagi_visit.txt
+v/code/nbproject/private/
