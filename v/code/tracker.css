@@ -203,9 +203,12 @@ needs, and let wide content scroll sideways inside its own section*/
         padding: 4px;
     }
     /*
-    Indent child nodes less, so that deep nodes keep room for their names*/
+    Indent child nodes less than on a desktop (40px), so that deep nodes keep
+    room for their names, but enough to tell the levels apart, e.g., 24px
+    between a node and its children. Why not 14px: the levels were hard to
+    tell apart next to the 40px buttons*/
     #treeview details details {
-        padding-left: 14px;
+        padding-left: 24px;
     }
     /*
     Make each node a comfortable tap target. Why little padding: the open
