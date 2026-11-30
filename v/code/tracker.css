@@ -208,9 +208,36 @@ needs, and let wide content scroll sideways inside its own section*/
         padding-left: 14px;
     }
     /*
-    Make each node a comfortable tap target*/
+    Make each node a comfortable tap target. Why little padding: the open
+    button and the menu below set the row's height*/
     #treeview summary {
-        padding: 6px 0;
+        padding: 2px 0;
+    }
+    /*
+    The open button (the node's status mark, e.g., ▶ before an unopened node)
+    is a finger-sized square. Why: on a phone it was one narrow character, next
+    to the menu, so a tap often hit the menu or the name instead, e.g., the
+    name selects the node without opening it*/
+    #treeview summary::before {
+        display: inline-block;
+        min-width: 40px;
+        height: 40px;
+        line-height: 40px;
+        margin-right: 0;
+        text-align: center;
+        font-size: 20px;
+    }
+    /*
+    The menu button (≡), the first item of a node, is a square of the same
+    size, so that it is easy to tell apart from the open button*/
+    #treeview summary > span:first-child {
+        display: inline-block;
+        min-width: 40px;
+        height: 40px;
+        line-height: 40px;
+        margin-left: 0;
+        text-align: center;
+        font-size: 20px;
     }
     /*
     Show the description in full width, tall enough to read and edit*/
