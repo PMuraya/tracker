@@ -109,9 +109,11 @@ export class tracker extends view{
         if (!(user?.iuser?.user)) throw new mutall_error('Please sign up to access this feature');
         //
         //Formulate the select into sql that puts as may records in teh visti table
-        //as there are assignments, all stamped withe the (default) todays date/time
+        //as there are assignments, all stamped withe the (default) todays date/time.
+        //Why "insert ignore": a visit in the same second already exists if the
+        //button is pressed twice quickly, and is just as good
         const sql:string = `
-        insert into visit
+        insert ignore into visit
             (intern, assignment)
         select
             ${user.iuser!.user},
@@ -119,10 +121,12 @@ export class tracker extends view{
         from
             assignment
         `;
-        //Execute the  sql, ignoring the results
-        const result = await this.exec_php('database', [this.treeview!.dbname], 'get_sql_data', [sql]);
+        await this.exec_php('database', [this.treeview!.dbname], 'query', [sql]);
         //
-        myalert(String(result));
+        //Redraw the tree, so that its new-item counts disappear, keeping the open
+        // nodes open, e.g., Joe and his open children. The redrawn tree is the
+        // confirmation, so no message is shown
+        await this.treeview!.reload();
     }
     //
     //Toggle the display of the unique identifiers, i.e., primary keys, associated
@@ -495,6 +499,18 @@ order by
         // in the tree and update the summaries of this task and its ancestors,
         // without rebuilding the tree
         if (cycle.type==='initial') return;
+        //
+        //Record my visit to the children shown in the list view, so that my
+        // change is news to the others but not to me. Why all of them: the panel
+        // does not say which row was saved, and all its rows are on screen, e.g.,
+        // the 3 children of "mytest". Why first: the children rebuilt next then
+        // show no news. (The tick marks of the panel's orientation axis are the
+        // children's primary keys)
+        const keys: Array<number> = (panel.axes[panel.orientation].ticks ?? []).map((tick): number => Number(tick.mark));
+        await this.tree.record_visits(keys);
+        //
+        //Show the new or edited children, and update the summaries of this task
+        // and its ancestors
         await this.rebuild_children();
         await this.tree.update_nodes(this.lineage);
         //
@@ -719,50 +735,46 @@ export class tree_assignment extends tree_sql{
             if (labels[i][1]==='assignment' && labels[i][2]==='modified_date') labels.splice(i, 1);
     }
     //
-    //After an update or insert operation, record a visit by the logged in intern
-    // to each of the given nodes
-    override async on_after_upsert(nodes:Array<child>):Promise<void>{
+    //After an update, insert or move, record a visit by the logged in intern to
+    // each of the given nodes, so that the change is not news to its author,
+    // e.g., renaming "mytest" leaves no new-item count on it for me
+    override async on_after_upsert(nodes: Array<child>): Promise<void> {
+        await this.record_visits(nodes.map((node: child): number => Number(node.id)));
+    }
+    //
+    //Record a visit, now, by the logged in intern to each of the given
+    // assignments, e.g., [770, 786]. Why: an assignment is news to an intern
+    // when it changed after the intern's last visit (see tracker.sql), so every
+    // change an intern makes is followed by a visit, and is then not news to
+    // that intern, only to the others. Nothing is recorded if no one is logged in
+    async record_visits(ids: Array<number>): Promise<void> {
         //
-        //Get the logged in intern's primary key
-        const intern:number|undefined = this.tracker.user.iuser?.user;
-        //
-        //Discontinue if no user is logged in.
+        //Get the logged in intern's primary key, e.g., 21; without one, there is
+        // no visitor
+        const intern: number|undefined = this.tracker.user.iuser?.user;
         if (!intern) return;
         //
-        //Use the given nodes to generate labels
-        const labels:Array<label> = [...this.collect_visit_labels(nodes, intern)];
+        //Keep only whole numbers, as the ids are written into the sql, e.g.,
+        // [770, 786]; without any, there is nothing to record
+        const keys: Array<number> = ids.filter((id: number): boolean => Number.isInteger(id));
+        if (keys.length === 0) return;
         //
-        //Use the questionnaire subsystem to write the data to the current database
-        const result:'ok'|string = await this.exec_php('questionnaire', [this.dbname], 'load_common', [labels])
-        //
-        //Verify that the writing was successful, throwing an error if not
-        if (result!=='ok') throw new mutall_error(result)
+        //Insert one visit per assignment, stamped now by the database. Why
+        // "insert ignore": a visit by the same intern to the same assignment in
+        // the same second already exists (the visit table's id index is
+        // assignment, intern and date), and is just as good, since a change in
+        // that second is then not later than the visit
+        const sql: string = `
+            insert ignore into visit (intern, assignment)
+            select ${intern}, assignment.assignment
+            from assignment
+            where assignment.assignment in (${keys.join(', ')})`;
+        await this.exec_php('database', [this.dbname], 'query', [sql]);
     }
     //
     //After the editor writes, or a node is moved, alert the other users
     override async on_after_write():Promise<void>{
         this.tracker.notify_change();
-    }
-    //
-    //Collect labels for recording visits. For each node we need one visit entry.
-    //A visit requires 3 labels: the visit, the current intern and the assignment
-    *collect_visit_labels(nodes:Array<child>, intern:number):Generator<label>{
-        //
-        //Loop through all the nodes and for each node...
-        for(const node of nodes){
-            //
-            //...collect the 3 visitor labels
-            //
-            //Collect the assignment primary key. NB. node.id is the alias
-            yield [node.id, 'assignment', 'assignment', [node.id]];
-            //
-            //Collect the null visit, thus forcing a write to the visit table using the
-            //current time stamp
-            yield [null, 'visit', 'visit', [node.id]];
-            //
-            //Collect the intern's primary key
-            yield [intern, 'intern', 'intern', [node.id]]
-        }
     }
     //
     //When the finish checkbox of a node oischecked or unchecked the end date is
@@ -781,6 +793,10 @@ export class tree_assignment extends tree_sql{
         //
         //Check the results
         if (result!=='ok') throw new mutall_error(result);
+        //
+        //Record my visit to the node, so that finishing it is news to the others
+        // but not to me
+        await this.record_visits([Number(node.id)]);
         //
         //Update the status and news of the node and its ancestors, without
         // rebuilding the tree
@@ -804,7 +820,7 @@ export class tree_assignment extends tree_sql{
     }
     //
     //Collect labels for writing to a database when the given node is checked or
-    //uncheked. This is not counted as a visit
+    //uncheked. (The visit is recorded separately, after the writing)
     *collect_onfinish_labels(node:child, checked:boolean):Generator<label>{
         //
         //Collect the node's primary key
@@ -842,13 +858,6 @@ class description extends markdown{
     // text area saves only real changes
     public original?:string;
     //
-    //The node of the last visit recorded by this text area, and when (in
-    // milliseconds, from performance.now) that recording finished. A visit is
-    // unique to an assignment, intern and second of the server's clock, so a
-    // save less than a second later must not record another one. (Measuring
-    // the elapsed time works whatever the offset between the browser's clock and
-    // the server's)
-    private last_visit?:{id:number, time:number};
     //
     //The saving started by leaving the text area, if any. Selecting another
     // node waits for it, as leaving the text area is what a click elsewhere
@@ -977,14 +986,8 @@ class description extends markdown{
     //Save the given description of the given node to the database
     async save_changes(node:task, text:string):Promise<void>{
         //
-        //Record a visit by the logged in intern, if any, unless one was recorded
-        // for this node less than a second ago
-        const intern:number|undefined = this.tracker.user.iuser?.user;
-        const recent:boolean = this.last_visit?.id===node.id && performance.now()-this.last_visit.time<1000;
-        const visit:number|undefined = recent ? undefined : intern;
-        //
         //Collect the labels
-        const labels:Array<label> = [...this.collect_description_labels(node, text, visit)];
+        const labels:Array<label> = [...this.collect_description_labels(node, text)];
         //
         //Let the tree check the labels as it does for any other writing of an
         // assignment, e.g., refuse an empty description and leave the
@@ -997,16 +1000,17 @@ class description extends markdown{
         //Check the results
         if (result!=='ok') throw new mutall_error(result);
         //
-        //Note when the visit, if any, was recorded; only a successful writing counts
-        if (visit) this.last_visit = {id:node.id, time:performance.now()};
+        //Record my visit to the node after the writing, so that my change is
+        // news to the others but not to me
+        await node.tree.record_visits([Number(node.id)]);
         //
         //Alert the other users
         this.tracker.notify_change();
     }
     //
-    //Collect the labels for updating the description of the given node,
-    // including a visit by the given intern, if any
-    *collect_description_labels(node:task, text:string, intern:number|undefined):Generator<label>{
+    //Collect the labels for updating the description of the given node. (The
+    // visit is recorded separately, after the writing)
+    *collect_description_labels(node:task, text:string):Generator<label>{
         //
         //Collect the assignment primary key
         yield [node.id, 'assignment', 'assignment'];
@@ -1017,14 +1021,5 @@ class description extends markdown{
         //
         //Collect the description
         yield [text, 'assignment', 'description'];
-        //
-        //There is no visit without an intern
-        if (!intern) return;
-        //
-        //Collect the intern details
-        yield [intern, 'intern', 'intern'];
-        //
-        //Force a visit
-        yield [null, 'visit', 'visit'];
     }
 }
