@@ -6,8 +6,11 @@ html, body{
 }
 
 /*
-The body is the grid container*/
+The body is the grid container. Why no margin: the body is the window's full
+width and height, so the browser's default 8px margin pushed it 8px past the
+window, and the page scrolled sideways (and down)*/
 body{
+    margin:0;
     display:grid;
     /*
     Use the template areas method for specifying the different sections*/
