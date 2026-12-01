@@ -297,15 +297,13 @@ needs, and let wide content scroll sideways inside its own section*/
         padding: 0;
     }
     /*
-    Popups (context menu and editor) are normally placed next to the node 
-    that called them. On a phone that can push them off screen, so show them 
-    as a panel across the top of the screen instead. (The important flags 
-    override the inline position set by the script)*/
+    Popups (context menu and editor) open next to the node that called them,
+    below or above it (see place_near in tree.ts). On a phone they span the
+    screen's width, so that they never run off its side. (The important flags
+    override the inline left position set by the script)*/
     #menu, #editor {
-        position: fixed !important;
         left: 8px !important;
         right: 8px !important;
-        top: 8px !important;
         width: auto;
         max-height: calc(100vh - 16px);
         overflow: auto;
@@ -314,11 +312,5 @@ needs, and let wide content scroll sideways inside its own section*/
     #menu button, #editor button {
         min-height: 40px;
         min-width: 80px;
-    }
-    /*
-    Keep the editor's inputs within the screen; they are sized for a desktop*/
-    #editor input[type=text], #editor input[type=number], #editor textarea {
-        max-width: 70vw;
-        box-sizing: border-box;
     }
 }
