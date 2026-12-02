@@ -17,6 +17,24 @@
 #
 
 #
+# Links the names cannot show, confirmed by the user (2 Dec 2026): the root
+# "Muli" belongs to the intern "Palstau" (email mulipalstau...). Only a root
+# that has no workplan row yet is linked
+insert into workplan (intern, assignment)
+select
+    intern.intern,
+    root.assignment
+from
+    assignment as root
+    join intern on intern.name = 'Palstau'
+where
+    root.parent is null
+    and root.name = 'Muli'
+    and not exists (
+        select 1 from workplan where workplan.assignment = root.assignment
+    );
+
+#
 # Link each unlinked root to its one matching intern, if any
 insert into workplan (intern, assignment)
 select
