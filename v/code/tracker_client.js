@@ -351,26 +351,47 @@ export class task extends child {
         if (operation !== 'select' || !done)
             return done;
         //
-        //Formulate the desired sql to drive the list view
+        //The root of this node, whose intern (through workplan) is paid for any
+        //paid assignment below it, e.g., the root "Joy" of "Tracker of Our
+        //Assignments". (A lineage runs from this node up to its root)
+        const root_id = Number(this.lineage[this.lineage.length - 1].id);
+        //
+        //Formulate the desired sql to drive the list view. Besides the
+        //assignment's own columns, it shows, for each child, the agreed fee
+        //(amount), the intern to be paid (payee: the root's intern) and the
+        //amount paid so far (paid). Payee and paid are computed, so they are
+        //never written (see remove_computed)
         const sql = `
 select
     assignment,
     #
     #Select parent but hide it. No. Hide it using the options as that does not
     #interfere with the name of the column
-    parent, 
-    name, 
-    description, 
-    sorter, 
+    parent,
+    name,
+    description,
+    sorter,
     start_date,
-    modified_date, 
-    end_date
+    modified_date,
+    end_date,
+    amount,
+    (
+        select intern.name
+        from workplan join intern on intern.intern = workplan.intern
+        where workplan.assignment = ${root_id}
+        limit 1
+    ) as payee,
+    (
+        select sum(payment.amount)
+        from payment
+        where payment.assignment = assignment.assignment
+    ) as paid
 from
     assignment
 where
     parent = ${this.id}
 order by
-    sorter         
+    sorter
 `;
         //The primary key field name is 'assignment'
         const row_index = 'assignment';
@@ -695,8 +716,27 @@ export class tree_assignment extends tree_sql {
         //Leave the modification date to the database
         this.remove_modified_date(labels);
         //
+        //Never write the list view's computed columns
+        this.remove_computed(labels);
+        //
         //Check for duplicate names, etc.
         await super.on_before_write(labels);
+    }
+    //
+    //Remove the labels of the list view's computed columns, payee and paid,
+    // e.g., [300, 'assignment', 'paid']. Why: they are worked out from workplan
+    // and payment, and are not columns of any table, so writing them would fail
+    remove_computed(labels) {
+        //
+        //The computed columns
+        const computed = ['payee', 'paid'];
+        //
+        //Remove them from the last label to the first, so that removing one does
+        // not shift those still to be checked
+        for (let i = labels.length - 1; i >= 0; i--) {
+            if (computed.includes(String(labels[i][2])))
+                labels.splice(i, 1);
+        }
     }
     //
     //Remove any modification date from the given labels. The database stamps

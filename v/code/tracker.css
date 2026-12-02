@@ -89,6 +89,14 @@ Keep each label on one line; the radio columns then widen just enough*/
     padding:0 4px;
 }
 /*
+Keep every column's label whole, e.g., "amount" and "paid". Why: with breaks
+allowed anywhere, a column of short values, e.g., 500, shrank to a letter or
+two and split its label across lines ("am oun t")*/
+#listview tr:first-child > td{
+    white-space:nowrap;
+    overflow-wrap:normal;
+}
+/*
 Keep the name and description boxes wide enough to type in, even when a task
 has no children and only the header and new-record row size the columns,
 e.g., under "mytest". Why max(): zone makes boxes fill their column (100%);
