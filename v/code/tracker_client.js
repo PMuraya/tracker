@@ -636,8 +636,40 @@ export class tree_assignment extends tree_sql {
         }
         //
         //If a newsflash needs to bereported...
-        if (new_count > 0)
-            this.create_element('span', node.summary, { className: 'newsflash', textContent: `${new_count}` });
+        if (new_count > 0) {
+            //
+            //Show the count of new assignments here and below, e.g., 3
+            const count = this.create_element('span', node.summary, { className: 'newsflash', textContent: `${new_count}` });
+            count.title = `${new_count} new here and below. Tap to mark this assignment as seen`;
+            //
+            //Tapping the count marks this assignment as seen. Why stop the event:
+            // a click in a node's row would otherwise open or select the node
+            count.onclick = async (evt) => {
+                evt.stopPropagation();
+                evt.preventDefault();
+                await this.mark_seen(node);
+            };
+        }
+    }
+    //
+    //Mark the given assignment as seen by the logged in intern, without changing
+    // it, e.g., after reading someone else's new description of "mytest". Only
+    // this node is marked; new assignments below it keep their counts until they
+    // are seen. Why: a change by others stays news until its reader says so
+    async mark_seen(node) {
+        //
+        //A visit needs a logged in intern
+        if (!this.tracker.user.iuser?.user) {
+            myalert('Please log in to mark assignments as seen');
+            return;
+        }
+        //
+        //Record my visit to the node
+        await this.record_visits([Number(node.id)]);
+        //
+        //Recalculate the counts of the node and its ancestors, e.g., Joe's 31
+        // becomes 30, without rebuilding the tree
+        await this.update_nodes(node.lineage);
     }
     //
     //Another node may be selected only when we are done with the description
