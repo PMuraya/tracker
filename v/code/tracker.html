@@ -60,6 +60,10 @@
             Mark all the nodes as visited no-->
             <button onclick="tracker.mark_as_visited()">Mark as Visited</button>
             <!--
+            List the finished, unpaid assignments per intern and pay them in
+            full. The tracker shows it to supervisors only-->
+            <button id="payments_due" hidden onclick="tracker.show_payments_due()">Payments due</button>
+            <!--
             Subscribe this device to alerts of changes. The tracker hides it
             where alerts are not possible, or already set up-->
             <button id="alert_me" hidden onclick="tracker.subscribe()">Alert me to changes</button>

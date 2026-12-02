@@ -1,7 +1,7 @@
 import { view, mutall_error, myalert } from "../../../schema/v/code/schema.js";
 import { user, search_user } from "../../../schema/v/code/user.js";
 import { markdown } from "../../../schema/v/io/io.js";
-import { tree_sql, child } from "../../../schema/v/tree/tree.js";
+import { tree_sql, child, operation } from "../../../schema/v/tree/tree.js";
 import { panel } from "../../../schema/v/zone/zone.js";
 //
 //Force the correct version of authoriser to compile
@@ -25,6 +25,11 @@ export class tracker extends view {
     //This device's push subscription, if it asked to be alerted to changes
     subscription;
     //
+    //Whether the signed-in intern is a supervisor, who marks assignments as
+    // paid, e.g., true for Peter Muraya (intern.is_supervisor). Read once at
+    // start; logging in or out reloads the page
+    is_supervisor = false;
+    //
     //The authoriser url is required here to force compiling the authoriser.ts
     constructor() {
         //
@@ -47,8 +52,161 @@ export class tracker extends view {
         //The element serving as the proxy of this text area io
         const proxy = this.get_element('description');
         //
-        //Construct and return the text area element 
+        //Construct and return the text area element
         return new description(proxy, this);
+    }
+    //
+    //Whether the signed-in intern is a supervisor, e.g., true for Peter Muraya
+    // (21); false if no one is signed in
+    async read_supervisor() {
+        //
+        //Without a signed-in intern there is no supervisor
+        const intern = this.user.iuser?.user;
+        if (!intern)
+            return false;
+        //
+        //Read the intern's supervisor flag
+        const sql = `select is_supervisor from intern where intern = ${Number(intern)}`;
+        const rows = await this.exec_php('database', [this.dbase.name, false], 'get_sql_data', [sql]);
+        return rows.length > 0 && Number(rows[0].is_supervisor) === 1;
+    }
+    //
+    //Pay the given intern, in full, for the given assignments that are due, and
+    // settle them, e.g., 750 to Joy (22) for [917, 918]. Returns the amount paid.
+    // Why one helper: the Payments due screen and the Mark as Paid menu item pay
+    // the same way. Only due assignments count (see the payment_due view), so
+    // nothing is paid twice
+    async record_payment(intern, ids) {
+        //
+        //Only a supervisor records payments
+        if (!this.is_supervisor)
+            throw new mutall_error('Only a supervisor can record payments');
+        //
+        //The database and the assignments asked for, as whole numbers
+        const dbname = this.dbase.name;
+        const keys = ids.filter((id) => Number.isInteger(id));
+        if (keys.length === 0)
+            throw new mutall_error('There is nothing to pay');
+        //
+        //Of those, the ones due to this intern, with their fees, e.g., 500 and 250
+        const due_sql = `
+            select assignment, amount from payment_due
+            where intern = ${Number(intern)} and assignment in (${keys.join(', ')})`;
+        const due = await this.exec_php('database', [dbname, false], 'get_sql_data', [due_sql]);
+        if (due.length === 0)
+            throw new mutall_error('None of these assignments is due for payment');
+        //
+        //The total to pay, e.g., 750
+        const total = due.reduce((sum, row) => sum + Number(row.amount), 0);
+        //
+        //Record the payment, at this moment. Why a known moment: it identifies the
+        // payment, with the intern, so it can be found again in the next step
+        const moment = this.treeview.stamp();
+        await this.exec_php('database', [dbname, false], 'query', [
+            `insert into payment (intern, amount, date) values (${Number(intern)}, ${total}, '${moment}')`
+        ]);
+        const found = await this.exec_php('database', [dbname, false], 'get_sql_data', [
+            `select payment from payment where intern = ${Number(intern)} and date = '${moment}'`
+        ]);
+        const payment = Number(found[0].payment);
+        //
+        //Settle the assignments it pays for. Setting modified_date to itself keeps
+        // the database from stamping it, so paying is not reported as news
+        const settled = due.map((row) => Number(row.assignment)).join(', ');
+        await this.exec_php('database', [dbname, false], 'query', [
+            `update assignment set payment = ${payment}, modified_date = modified_date
+            where assignment in (${settled}) and payment is null`
+        ]);
+        return total;
+    }
+    //
+    //Show the Payments due screen: for each intern, the finished assignments
+    // with a fee that are not yet paid, their total, and a button to pay it, e.g.,
+    // "eric mungai: 8 assignments, Pay KSh 2,750". Supervisors only
+    async show_payments_due() {
+        //
+        //Find or make the dialog, then draw the list in it and show it
+        let dialog = document.getElementById('payments_due_dialog');
+        if (!dialog) {
+            dialog = this.create_element('dialog', document.body, { id: 'payments_due_dialog' });
+        }
+        await this.draw_payments_due(dialog);
+        if (!dialog.open)
+            dialog.showModal();
+    }
+    //
+    //Draw the payments due into the given dialog, grouped by intern, e.g., a
+    // heading "Joy", her due assignments with fees and dates, and "Pay KSh 750"
+    async draw_payments_due(dialog) {
+        //
+        //Read what is due, intern by intern
+        const sql = 'select assignment, name, amount, end_date, intern, intern_name from payment_due order by intern_name, end_date';
+        const rows = await this.exec_php('database', [this.dbase.name, false], 'get_sql_data', [sql]);
+        //
+        //Start afresh, with a heading and a close button
+        dialog.innerHTML = '';
+        const head = this.create_element('div', dialog, { className: 'due_head' });
+        this.create_element('h2', head, { textContent: 'Payments due' });
+        const close = this.create_element('button', head, { textContent: 'Close' });
+        close.onclick = () => dialog.close();
+        //
+        //Say so when nothing is due
+        if (rows.length === 0) {
+            this.create_element('p', dialog, { textContent: 'Nothing is due: every finished assignment with a fee has been paid.' });
+            return;
+        }
+        //
+        //Group the rows by intern, e.g., {"20": [...], "22": [...]}; rows whose
+        // root has no intern are grouped under "none"
+        const groups = new Map();
+        for (const row of rows) {
+            const key = row.intern === null ? 'none' : String(row.intern);
+            if (!groups.has(key))
+                groups.set(key, []);
+            groups.get(key).push(row);
+        }
+        //
+        //Draw each intern's section
+        for (const [key, items] of groups) {
+            this.draw_intern_due(dialog, key, items);
+        }
+    }
+    //
+    //Draw one intern's due assignments, with the total and a button to pay it,
+    // e.g., "Joy — 2 assignments", rows of name, fee and date, "Pay KSh 750"
+    draw_intern_due(dialog, key, items) {
+        //
+        //The section and its heading, e.g., "Joy · 2 assignments"
+        const section = this.create_element('section', dialog, { className: 'due_intern' });
+        const who = key === 'none' ? 'No intern linked' : String(items[0].intern_name);
+        this.create_element('h3', section, { textContent: `${who} · ${items.length} assignment${items.length === 1 ? '' : 's'}` });
+        //
+        //A row per assignment: name, finished date and fee
+        const table = this.create_element('table', section, {});
+        for (const item of items) {
+            const tr = this.create_element('tr', table, {});
+            this.create_element('td', tr, { textContent: item.name });
+            this.create_element('td', tr, { className: 'due_date', textContent: String(item.end_date) });
+            this.create_element('td', tr, { className: 'due_amount', textContent: Number(item.amount).toLocaleString() });
+        }
+        //
+        //The total, and the button that pays it in full. Without an intern there
+        // is no one to pay: say how to fix it instead
+        const total = items.reduce((sum, item) => sum + Number(item.amount), 0);
+        if (key === 'none') {
+            this.create_element('p', section, { className: 'due_note', textContent: `KSh ${total.toLocaleString()} is due, but these assignments' root has no intern. Link the root to an intern in workplan first.` });
+            return;
+        }
+        const pay = this.create_element('button', section, { className: 'due_pay', textContent: `Pay KSh ${total.toLocaleString()}` });
+        pay.onclick = async () => {
+            //
+            //Pay, then redraw the list, which no longer shows what was paid
+            pay.disabled = true;
+            const ids = items.map((item) => Number(item.assignment));
+            const paid = await this.record_payment(Number(key), ids);
+            await this.draw_payments_due(dialog);
+            this.create_element('p', dialog, { className: 'due_done', textContent: `Paid KSh ${paid.toLocaleString()} to ${who}.` });
+        };
     }
     //
     //Mark all the nodes as visited by the current user
@@ -277,6 +435,13 @@ export class tracker extends view {
         //Tracker uses the assignment database; open it
         this.dbase = await this.open_dbase('tracker_current');
         //
+        //Find out whether the signed-in intern is a supervisor, and offer the
+        // Payments due screen only to supervisors
+        this.is_supervisor = await this.read_supervisor();
+        const due_button = document.getElementById('payments_due');
+        if (due_button)
+            due_button.hidden = !this.is_supervisor;
+        //
         //Construct and initialize the tree of type assignment
         //
         //Anchor the tree to the div with id="treeview" instead of document.body
@@ -359,8 +524,8 @@ export class task extends child {
         //Formulate the desired sql to drive the list view. Besides the
         //assignment's own columns, it shows, for each child, the agreed fee
         //(amount), the intern to be paid (payee: the root's intern) and the
-        //amount paid so far (paid). Payee and paid are computed, so they are
-        //never written (see remove_computed)
+        //date it was paid, if it was (paid). Payee and paid are computed, so
+        //they are never written (see remove_computed)
         const sql = `
 select
     assignment,
@@ -382,9 +547,9 @@ select
         limit 1
     ) as payee,
     (
-        select sum(payment.amount)
+        select date(payment.date)
         from payment
-        where payment.assignment = assignment.assignment
+        where payment.payment = assignment.payment
     ) as paid
 from
     assignment
@@ -802,6 +967,16 @@ export class tree_assignment extends tree_sql {
     //9999-12-31
     async onfinish(node, checked) {
         //
+        //A paid assignment stays finished: refuse to untick it, and tick its box
+        // again. Why: its payment was for finished work
+        if (!checked && await this.is_paid(Number(node.id))) {
+            const box = node.summary.querySelector('input[type=checkbox]');
+            if (box)
+                box.checked = true;
+            myalert('This assignment has been paid; it stays finished');
+            return;
+        }
+        //
         //Collect the onfinish labels
         const labels = [...this.collect_onfinish_labels(node, checked)];
         //
@@ -825,6 +1000,24 @@ export class tree_assignment extends tree_sql {
         //
         //Alert the other users
         this.tracker.notify_change();
+    }
+    //
+    //Whether the given assignment has been paid, e.g., true for 627 once its
+    // payment is recorded
+    async is_paid(id) {
+        const rows = await this.exec_php('database', [this.dbname, false], 'get_sql_data', [
+            `select payment from assignment where assignment = ${Number(id)}`
+        ]);
+        return rows.length > 0 && rows[0].payment !== null;
+    }
+    //
+    //The menu of a node, plus Mark as Paid for supervisors. Why only for them:
+    // a supervisor approves and pays the work of interns
+    get_crud_operations(ref) {
+        const operations = super.get_crud_operations(ref);
+        if (this.tracker.is_supervisor)
+            operations.push({ name: 'Mark as Paid', value: new mark_paid(ref) });
+        return operations;
     }
     //
     //The current moment as a MySQL datetime, in the machine's local time, e.g.,
@@ -1057,5 +1250,62 @@ class description extends markdown {
         //
         //Collect the description
         yield [text, 'assignment', 'description'];
+    }
+}
+//
+//Mark one assignment as paid, from its node menu: pay its fee, in full, to
+// the intern of its root, and settle it, e.g., 250 to eric mungai for 627.
+// Supervisors only (see tree_assignment.get_crud_operations)
+class mark_paid extends operation {
+    //
+    constructor(ref) {
+        super(ref);
+    }
+    //
+    //Pay the assignment if it is due; otherwise say why it is not, e.g., "it is
+    // not finished yet"
+    async exec() {
+        //
+        //The tracker, and the assignment's number, e.g., 627
+        const tree = this.ref.tree;
+        const id = Number(this.ref.id);
+        //
+        //Is it due? If so, to whom, e.g., intern 20, eric mungai
+        const due = await this.exec_php('database', [tree.dbname, false], 'get_sql_data', [
+            `select intern, intern_name from payment_due where assignment = ${id}`
+        ]);
+        if (due.length === 0) {
+            myalert(`"${this.ref.text_span.textContent}" is not due for payment: ${await this.reason(tree, id)}`);
+            return;
+        }
+        if (due[0].intern === null) {
+            myalert(`"${this.ref.text_span.textContent}" cannot be paid: its root has no intern. Link the root to an intern in workplan first.`);
+            return;
+        }
+        //
+        //Pay it, and say so
+        const paid = await tree.tracker.record_payment(Number(due[0].intern), [id]);
+        myalert(`Paid KSh ${paid.toLocaleString()} to ${due[0].intern_name} for "${this.ref.text_span.textContent}"`);
+        //
+        //Show the payment date in the list view, if it is showing this
+        // assignment's siblings
+        await tree.tracker.listview?.review();
+    }
+    //
+    //Why the given assignment is not due, e.g., "it has no fee"
+    async reason(tree, id) {
+        const rows = await this.exec_php('database', [tree.dbname, false], 'get_sql_data', [
+            `select amount, end_date, payment from assignment where assignment = ${id}`
+        ]);
+        if (rows.length === 0)
+            return 'it no longer exists';
+        const row = rows[0];
+        if (row.payment !== null)
+            return 'it has already been paid';
+        if (row.amount === null || Number(row.amount) <= 0)
+            return 'it has no fee';
+        if (String(row.end_date).startsWith('9999'))
+            return 'it is not finished yet';
+        return 'it is not due';
     }
 }

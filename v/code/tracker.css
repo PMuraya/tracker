@@ -168,6 +168,65 @@ otherwise override the hidden attribute*/
     display:none
 }
 /*
+The Payments due screen: a dialog listing, per intern, the finished assignments
+not yet paid, with the total and a Pay button. It fits the screen and scrolls
+within itself when long*/
+#payments_due_dialog{
+    width:min(40em, calc(100vw - 16px));
+    max-height:calc(100vh - 32px);
+    overflow:auto;
+    box-sizing:border-box;
+    padding:12px 16px;
+}
+#payments_due_dialog .due_head{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+}
+#payments_due_dialog h2{
+    margin:0;
+    font-size:1.2em;
+}
+#payments_due_dialog .due_intern{
+    border-top:1px solid #ccc;
+    padding:8px 0;
+}
+#payments_due_dialog h3{
+    margin:4px 0;
+    font-size:1em;
+}
+#payments_due_dialog table{
+    width:100%;
+    border-collapse:collapse;
+}
+#payments_due_dialog td{
+    padding:2px 4px;
+    vertical-align:top;
+}
+/*
+Dates and amounts stay on one line, amounts lined up on the right*/
+#payments_due_dialog .due_date,
+#payments_due_dialog .due_amount{
+    white-space:nowrap;
+}
+#payments_due_dialog .due_amount{
+    text-align:right;
+    font-variant-numeric:tabular-nums;
+}
+#payments_due_dialog .due_pay{
+    margin-top:6px;
+    min-height:36px;
+    font-weight:bold;
+}
+#payments_due_dialog .due_note{
+    color:#a33;
+}
+#payments_due_dialog .due_done{
+    color:green;
+    font-weight:bold;
+}
+/*
 Phone layout. On a narrow screen the 3-column desktop grid squeezes the tree 
 into a strip where names wrap word by word, and the list view columns shrink to
 ellipses. Instead, stack the sections in one column, each with the room it 
