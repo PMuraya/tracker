@@ -784,6 +784,12 @@ export class tree_assignment extends tree_sql {
         //(The child node constructor has already set the name and sorter)
         const { child_count, status, newsflash: new_count } = value;
         //
+        //Name the menu button (≡), the summary's first item, so that it reads
+        // as a button on hovering. (tracker.css moves it to the end of the row)
+        const menu_button = node.summary.firstElementChild;
+        if (menu_button instanceof HTMLElement)
+            menu_button.title = 'Menu';
+        //
         //Show the number of children if necessary
         if (child_count > 0)
             this.create_element('span', node.summary, { className: 'children', textContent: `(${child_count})` });

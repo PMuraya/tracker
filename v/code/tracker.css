@@ -41,6 +41,20 @@ Styles that apply to all sections*/
 #treeview{
     grid-area:treeview;
 }
+/*
+A tree row is a row of items: the open mark (▶), the name, the count, the tick
+box and the news count, then the menu button (≡) last, e.g., "▶ Joe (3) 31 ≡".
+Why last: next to the open mark, the menu opened by accident when opening a
+node. (The tree draws the menu button first; order moves it, and the open
+mark, a ::before, stays first)*/
+#treeview summary{
+    display:flex;
+    align-items:baseline;
+}
+#treeview summary > span:first-child{
+    order:99;
+    margin-left:1em;
+}
 
 #listview{
     grid-area:listview
@@ -363,14 +377,14 @@ needs, and let wide content scroll sideways inside its own section*/
         font-size: 20px;
     }
     /*
-    The menu button (≡), the first item of a node, is a square of the same
-    size, so that it is easy to tell apart from the open button*/
+    The menu button (≡) is a square of the same size as the open button, at the
+    row's right edge, as far from the open button as the screen allows*/
     #treeview summary > span:first-child {
         display: inline-block;
         min-width: 40px;
         height: 40px;
         line-height: 40px;
-        margin-left: 0;
+        margin-left: auto;
         text-align: center;
         font-size: 20px;
     }
