@@ -1051,6 +1051,9 @@ export class tree_assignment extends tree_sql{
     // a supervisor approves and pays the work of interns
     override get_crud_operations(ref: child): Array<choice_option<operation>> {
         const operations: Array<choice_option<operation>> = super.get_crud_operations(ref);
+        //
+        //Anyone signed in may mark a node, and everything below it, as visited
+        if (this.tracker.user.iuser?.user) operations.push({name: 'Mark as Visited', value: new mark_visited(ref)});
         if (this.tracker.is_supervisor) operations.push({name: 'Mark as Paid', value: new mark_paid(ref)});
         return operations;
     }
@@ -1368,5 +1371,44 @@ class mark_paid extends operation {
         if (row.amount === null || Number(row.amount) <= 0) return 'it has no fee';
         if (String(row.end_date).startsWith('9999')) return 'it is not finished yet';
         return 'it is not due';
+    }
+}
+//
+//Mark a node, and every assignment below it, as visited by the signed-in
+// intern, from its node menu, e.g., Divan and all 35 new items under it. Why:
+// tapping a green count marks only that node; this clears a whole branch at once
+class mark_visited extends operation {
+    //
+    constructor(ref: child) {
+        super(ref);
+    }
+    //
+    //Record the visits, then redraw the tree, keeping open nodes open
+    async exec(): Promise<void> {
+        //
+        //The tree, and whether someone is signed in to visit
+        const tree: tree_assignment = this.ref.tree as tree_assignment;
+        if (!tree.tracker.user.iuser?.user) {
+            myalert('Please log in to mark assignments as visited');
+            return;
+        }
+        //
+        //The node and all below it, e.g., [546, 891, 905, ...] for Divan
+        const sql: string = `
+            with recursive below (id) as (
+                select ${Number(this.ref.id)}
+                union all
+                select assignment.assignment
+                from assignment join below on assignment.parent = below.id
+            )
+            select id from below`;
+        const rows: Array<{id: number|string}> = await this.exec_php('database', [tree.dbname, false], 'get_sql_data', [sql]);
+        //
+        //Record my visit to each of them
+        await tree.record_visits(rows.map((row): number => Number(row.id)));
+        //
+        //Redraw, so that the counts of this node, its open children and its
+        // ancestors drop at once; open nodes stay open
+        await tree.reload();
     }
 }
