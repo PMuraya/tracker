@@ -1068,20 +1068,9 @@ class description extends markdown {
     // saving is done, another node has been selected
     node;
     //
-    //The description of the node when editing started, so that leaving the
-    // text area saves only real changes
+    //The description of the node when editing started, so that OK saves only
+    // real changes and Cancel can put the text back
     original;
-    //
-    //
-    //The saving started by leaving the text area, if any. Selecting another
-    // node waits for it, as leaving the text area is what a click elsewhere
-    // does first
-    saving;
-    //
-    //The text whose saving failed last, so that the same failure is not
-    // reported twice (once on leaving the text area, then again on selecting
-    // another node)
-    failed_text;
     //
     constructor(proxy, tracker) {
         super(proxy, tracker);
@@ -1090,15 +1079,37 @@ class description extends markdown {
         //Set the height of the text area to fit that of its parent
         this.textarea.style.height = '100%';
         //
-        //Add the onblur event listener to the text area
-        this.textarea.onblur = async () => await this.onblur();
+        //Add the OK and Cancel buttons. They show only while editing (see
+        // tracker.css: the description's data-mode is "edit"). Why buttons:
+        // saving whenever the text area lost focus saved by accident, e.g., on
+        // clicking elsewhere or opening a menu
+        const bar = this.create_element('div', proxy, { className: 'description_actions' });
+        const cancel = this.create_element('button', bar, { textContent: 'Cancel', title: 'Discard the changes (Esc)' });
+        const ok = this.create_element('button', bar, { className: 'primary', textContent: 'OK', title: 'Save the changes (Ctrl+Enter)' });
+        cancel.onclick = () => this.cancel();
+        ok.onclick = async () => {
+            await this.ok();
+        };
+        //
+        //The same from the keyboard: Ctrl+Enter (Cmd+Enter on a Mac) saves, Esc
+        // discards. Enter alone still starts a new line
+        this.textarea.onkeydown = async (evt) => {
+            if (evt.key === 'Enter' && (evt.ctrlKey || evt.metaKey)) {
+                evt.preventDefault();
+                await this.ok();
+            }
+            else if (evt.key === 'Escape') {
+                evt.preventDefault();
+                this.cancel();
+            }
+        };
     }
     //
     //Start editing the description of the given node
     async edit(node) {
         //
-        //(The tree selects another node only after any pending changes of the
-        // node being edited are saved; see may_leave)
+        //(The tree selects another node only after any unsaved changes of the
+        // node being edited are saved or discarded; see may_leave)
         //
         //Remember the node being edited
         this.node = node;
@@ -1108,7 +1119,7 @@ class description extends markdown {
         this.value = node.value.description;
         //
         //Remember it as shown by the text area (which normalises line breaks),
-        // so that leaving the text area saves only real changes
+        // so that OK saves only real changes and Cancel can put it back
         this.original = String(this.value ?? '');
         //
         //Put the description in edit mode and transfer the focus to it
@@ -1117,8 +1128,8 @@ class description extends markdown {
     }
     //
     //Returns true if we are done with the node being edited, so that the given
-    // (next) node may be selected; otherwise the user is returned to the text
-    // area to correct the description
+    // (next) node may be selected. With unsaved changes, the user chooses:
+    // save them, discard them, or stay to keep editing
     async may_leave(next) {
         //
         //Any node may be selected if no description is being edited, or if the
@@ -1126,48 +1137,88 @@ class description extends markdown {
         if (!this.node || this.mode !== 'edit' || next === this.node)
             return true;
         //
-        //Wait for the saving started by leaving the text area, if any. (Its
-        // failure was reported to the user already)
-        await this.saving?.catch(() => { });
-        //
-        //Get the current text
-        const text = String(this.value ?? '');
-        //
-        //If it has not been saved, and it is not the text that just failed, try
-        // to save it now. (A failure is reported to the user)
-        if (text !== this.original && text !== this.failed_text)
-            await this.save_pending().catch(() => { });
-        //
-        //We are done if there are no unsaved changes...
+        //Without changes there is nothing to decide
         if (String(this.value ?? '') === this.original)
             return true;
         //
-        //...otherwise return the user to the text area
+        //Ask what to do with the changes, e.g., "Save" for "mytest"
+        const choice = await this.ask_unsaved();
+        //
+        //Save them, and move on only if they were saved
+        if (choice === 'save')
+            return await this.ok();
+        //
+        //Discard them, and move on
+        if (choice === 'discard') {
+            this.cancel();
+            return true;
+        }
+        //
+        //Stay, to keep editing
         this.textarea.focus();
         return false;
     }
     //
-    //On leaving the text area, save the changes, if any
-    async onblur() {
+    //OK: save the changes, if any, and finish editing. Returns true if they
+    // were saved; if saving fails, the error is reported and editing continues,
+    // e.g., for an empty description
+    async ok() {
         //
-        //Save the changes, if any. If saving fails, the text area stays in edit
-        // mode with the user's text, so that it can be corrected (the error is
-        // reported to the user)
-        this.saving = this.save_pending();
-        await this.saving;
-        //
-        //If the user only switched away from the page (e.g., to another app on a
-        // phone), stay in edit mode, so that editing can continue on return
-        if (this.document.visibilityState === 'hidden' || !this.document.hasFocus())
-            return;
-        //
-        //If there are still unsaved changes (i.e., their saving failed earlier),
-        // stay in edit mode, so that they can be corrected
-        if (String(this.value ?? '') !== this.original)
-            return;
+        //Save; a failure has been reported to the user already
+        try {
+            await this.save_pending();
+        }
+        catch {
+            this.textarea.focus();
+            return false;
+        }
         //
         //Editing is finished
         this.mode = 'normal';
+        return true;
+    }
+    //
+    //Cancel: put back the description as it was when editing started, and
+    // finish editing. Nothing is written
+    cancel() {
+        this.value = this.original ?? '';
+        this.mode = 'normal';
+    }
+    //
+    //Ask what to do with the unsaved changes of the description being edited,
+    // e.g., "The description of mytest has unsaved changes": Save, Discard or
+    // Stay. Esc means Stay
+    ask_unsaved() {
+        //
+        //The dialog, with the question and the three choices
+        const dialog = this.create_element('dialog', document.body, { className: 'unsaved_dialog' });
+        const name = this.node?.text_span.textContent ?? 'this assignment';
+        this.create_element('p', dialog, { textContent: `The description of "${name}" has unsaved changes.` });
+        const bar = this.create_element('div', dialog, { className: 'unsaved_actions' });
+        const choices = [['stay', 'Stay'], ['discard', 'Discard'], ['save', 'Save']];
+        //
+        //Resolve with the choice made, then remove the dialog
+        return new Promise((resolve) => {
+            const done = (choice) => {
+                dialog.close();
+                dialog.remove();
+                resolve(choice);
+            };
+            for (const [choice, label] of choices) {
+                //
+                //Save is the main choice. (An empty class name is refused by
+                // create_element, so the others get none)
+                const button = choice === 'save'
+                    ? this.create_element('button', bar, { textContent: label, className: 'primary' })
+                    : this.create_element('button', bar, { textContent: label });
+                button.onclick = () => done(choice);
+            }
+            dialog.oncancel = (evt) => {
+                evt.preventDefault();
+                done('stay');
+            };
+            dialog.showModal();
+        });
     }
     //
     //Save the changes to the description of the node being edited, if any, then
@@ -1181,30 +1232,16 @@ class description extends markdown {
             return;
         //
         //Get the current text. If it was not changed, there is nothing to save.
-        // (Saving anyway would stamp the node as modified and record a visit
-        // every time the text area loses focus, e.g., when a menu is opened)
+        // (Saving anyway would stamp the node as modified and record a visit)
         const text = String(this.value ?? '');
         if (text === this.original)
             return;
         //
-        //Do not repeat a saving that failed with the same text; its failure has
-        // been reported already. (The text area loses focus again, e.g., when
-        // the error is shown, or when the user clicks elsewhere)
-        if (text === this.failed_text)
-            return;
-        //
-        //Save the changes to the database, noting the text if this fails
-        try {
-            await this.save_changes(node, text);
-        }
-        catch (error) {
-            this.failed_text = text;
-            throw error;
-        }
+        //Save the changes to the database; a failure is reported and thrown
+        await this.save_changes(node, text);
         //
         //The saved description is the new starting point
         this.original = text;
-        this.failed_text = undefined;
         //
         //Update the node (e.g., its description, which is shown on hovering) and
         // the summaries of its ancestors

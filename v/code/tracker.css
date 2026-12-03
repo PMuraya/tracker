@@ -54,6 +54,44 @@ Styles that apply to all sections*/
     grid-area:description
 }
 /*
+The OK and Cancel buttons of the description editor, right-aligned under the
+text box. They show only while editing, i.e., when the description's data-mode
+is "edit" (set by the io); the text box then leaves them room*/
+#description .description_actions{
+    display:none;
+    justify-content:flex-end;
+    gap:8px;
+    padding:4px 0;
+}
+#description[data-mode="edit"] .description_actions{
+    display:flex;
+}
+#description[data-mode="edit"] textarea{
+    height:calc(100% - 40px) !important;
+}
+.description_actions button,
+.unsaved_actions button{
+    min-width:5em;
+    min-height:30px;
+}
+/*
+The main choice, e.g., OK or Save, stands out*/
+.description_actions button.primary,
+.unsaved_actions button.primary{
+    font-weight:bold;
+}
+/*
+The question asked when another node is selected with unsaved changes*/
+.unsaved_dialog{
+    max-width:min(28em, calc(100vw - 32px));
+}
+.unsaved_actions{
+    display:flex;
+    justify-content:flex-end;
+    flex-wrap:wrap;
+    gap:8px;
+}
+/*
 Let the list view's columns take the room their content needs, e.g., a long
 description gets more width than a date, instead of equal (fixed) shares*/
 #listview table{
@@ -355,6 +393,16 @@ needs, and let wide content scroll sideways inside its own section*/
         width: 100%;
         box-sizing: border-box;
         font-size: 16px;
+    }
+    /*
+    The editor's buttons, and the unsaved-changes choices, are big enough for a
+    finger*/
+    .description_actions button,
+    .unsaved_actions button {
+        min-height: 40px;
+    }
+    #description[data-mode="edit"] textarea {
+        height: calc(100% - 52px) !important;
     }
     /*
     Let the list view columns take their natural widths and scroll sideways,
