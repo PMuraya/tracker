@@ -67,6 +67,9 @@ export class tracker extends view{
         //
         //Add the description text area io
         this.description = this.get_description();
+        //
+        //Let the header's menu (on phones) close itself when used
+        this.wire_header_menu();
     }
     //
     //Returns the decsription taext area element of tracker
@@ -77,6 +80,37 @@ export class tracker extends view{
         //
         //Construct and return the text area element
         return new description(proxy, this);
+    }
+    //
+    //Open or close the header's menu (≡) on phones, e.g., to reach Mark as
+    // Visited. With open given, set it; otherwise switch it. The rarely used
+    // header items show only while it is open (see tracker.css)
+    toggle_header_menu(open?: boolean): void {
+        //
+        //The header and its menu button
+        const header: HTMLElement|null = document.getElementById('header');
+        const toggle: HTMLElement|null = document.getElementById('header_toggle');
+        if (!header || !toggle) return;
+        //
+        //Open or close it, and say so to screen readers
+        const now_open: boolean = open ?? !header.classList.contains('menu_open');
+        header.classList.toggle('menu_open', now_open);
+        toggle.setAttribute('aria-expanded', String(now_open));
+    }
+    //
+    //Close the header's menu once one of its items is used, or Esc is pressed.
+    // Why: the menu is a passing step, e.g., tap ≡, then Mark as Visited
+    wire_header_menu(): void {
+        //
+        //Using an item closes the menu
+        for (const item of Array.from(document.querySelectorAll<HTMLElement>('#header .menu_item'))) {
+            item.addEventListener('click', (): void => this.toggle_header_menu(false));
+        }
+        //
+        //Esc closes it too
+        document.addEventListener('keydown', (evt: KeyboardEvent): void => {
+            if (evt.key === 'Escape') this.toggle_header_menu(false);
+        });
     }
     //
     //Whether the signed-in intern is a supervisor, e.g., true for Peter Muraya

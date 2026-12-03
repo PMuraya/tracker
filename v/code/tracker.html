@@ -49,24 +49,30 @@
 
     <body>
         <div id="header">
-            <a href="http://localhost/metavisuo/v/code/metavisuo.php?db=tracker_vurrent">Show the Assignments Database</a>
+            <!--
+            On phones, the rarely used header items (class menu_item) fold
+            into a menu that this button opens and closes; login stays in the
+            header. On the desktop it is not shown (see tracker.css)-->
+            <button id="header_toggle" aria-expanded="false" title="Menu" onclick="tracker.toggle_header_menu()">≡</button>
+
+            <a class="menu_item" href="http://localhost/metavisuo/v/code/metavisuo.php?db=tracker_vurrent">Show the Assignments Database</a>
             <!--
             Onclick toggle the the node identifiers-->
-            <button onclick="tracker.toggle_ids(this)">Show Ids</button>
+            <button class="menu_item" onclick="tracker.toggle_ids(this)">Show Ids</button>
 
             <!--Place holder for the user/logon/logout subsystem-->
             <div id="user"></div>
             <!--
             Mark all the nodes as visited no-->
-            <button onclick="tracker.mark_as_visited()">Mark as Visited</button>
+            <button class="menu_item" onclick="tracker.mark_as_visited()">Mark as Visited</button>
             <!--
             List the finished, unpaid assignments per intern and pay them in
             full. The tracker shows it to supervisors only-->
-            <button id="payments_due" hidden onclick="tracker.show_payments_due()">Payments due</button>
+            <button class="menu_item" id="payments_due" hidden onclick="tracker.show_payments_due()">Payments due</button>
             <!--
             Subscribe this device to alerts of changes. The tracker hides it
             where alerts are not possible, or already set up-->
-            <button id="alert_me" hidden onclick="tracker.subscribe()">Alert me to changes</button>
+            <button class="menu_item" id="alert_me" hidden onclick="tracker.subscribe()">Alert me to changes</button>
             
         </div>
         

@@ -220,6 +220,11 @@ otherwise override the hidden attribute*/
     display:none
 }
 /*
+The header's menu button (≡) is for phones only (see the phone layout)*/
+#header #header_toggle{
+    display:none
+}
+/*
 The Payments due screen: a dialog listing, per intern, the finished assignments
 not yet paid, with the total and a Pay button. It fits the screen and scrolls
 within itself when long*/
@@ -320,6 +325,32 @@ needs, and let wide content scroll sideways inside its own section*/
     #header button {
         min-height: 40px;
         padding: 0 12px;
+    }
+    /*
+    Fold the rarely used header items into a menu: the header is one row with
+    the menu button (≡) and the login; the items drop down beneath it, one per
+    line, while the menu is open. Items hidden for other reasons, e.g., Payments
+    due for an intern, stay hidden*/
+    #header #header_toggle {
+        display: inline-block;
+        order: -2;
+        min-width: 44px;
+        font-size: 20px;
+    }
+    #header #user {
+        order: -1;
+    }
+    #header .menu_item {
+        display: none;
+    }
+    #header.menu_open .menu_item:not([hidden]) {
+        display: block;
+        flex-basis: 100%;
+        min-height: 44px;
+        text-align: left;
+    }
+    #header.menu_open a.menu_item {
+        line-height: 44px;
     }
     /*
     The tree takes most of the screen, scrolling within itself so that the 
