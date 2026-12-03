@@ -290,6 +290,22 @@ export class tracker extends view{
         await this.treeview!.reload();
     }
     //
+    //Close every open node, so that only the root assignments show, e.g.,
+    // after working deep inside Joe's and Divan's branches. Why: closing them
+    // one by one is slow, especially on a phone. Loaded children stay loaded, so
+    // reopening a node is immediate
+    close_all(): void {
+        //
+        //Every node of the tree is a details element inside the tree's anchor,
+        // e.g., #treeview; close each one
+        for (const node of Array.from(document.querySelectorAll<HTMLDetailsElement>('#treeview details'))) {
+            node.open = false;
+        }
+        //
+        //Show the top of the tree
+        document.getElementById('treeview')?.scrollTo({top: 0});
+    }
+    //
     //Toggle the display of the unique identifiers, i.e., primary keys, associated
     //with a child node
     async toggle_ids(button:HTMLElement):Promise<void>{
