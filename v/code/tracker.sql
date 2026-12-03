@@ -393,6 +393,10 @@ where
                 and entries.parent = settings.root
             )
         )
-    )        
+    )
+#
+# The root assignments (one per intern) by name, e.g., Abby, Amoss, Boaz, ...;
+# everything below them in its own sorting order, as arranged by hand
 order by
+    case when assignment.parent is null then assignment.name end,
     assignment.sorter
