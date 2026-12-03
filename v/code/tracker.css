@@ -339,6 +339,31 @@ needs, and let wide content scroll sideways inside its own section*/
     }
     #header #user {
         order: -1;
+        flex: 1 1 0;
+        min-width: 0;
+    }
+    /*
+    The welcome and the Logout button share the row with the menu button: the
+    welcome takes the room left and is cut with "..." if it does not fit, e.g.,
+    "Welcome Peter Mur...", while Logout always shows. Why: on a phone with
+    larger text, the welcome wrapped the header onto a second row*/
+    #header #user > div {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+    }
+    #header #user > div > div:first-child {
+        display: block;
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 14px;
+    }
+    #header #user button {
+        flex: none;
     }
     #header .menu_item {
         display: none;
