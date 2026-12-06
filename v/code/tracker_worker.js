@@ -76,28 +76,37 @@ class service_worker {
         })());
     }
     //
-    //Show a push as a dot on the app's icon and one notification. Why a dot
-    //with no number: the alert says only that something changed. Why one
-    //notification: a later push with the same tag replaces the earlier one
+    //Show a push as a notification of its own, so that the app's icon counts
+    //the changes since the tracker was last opened, e.g., 3 after three
+    //changes. Why one each: on Android the icon's number is the number of the
+    //app's notifications. Opening the tracker closes them all (see the page's
+    //clear_alerts)
     async on_push(event) {
         //
         //Read the payload, accepting plain text as the body
         const payload = this.read_payload(event);
         //
-        //Set the dot where the Badging API exists
+        //Count this change with the earlier ones still showing, e.g., 3
+        const earlier = await this.scope.registration.getNotifications();
+        const count = earlier.filter((note) => note.tag.startsWith(payload.tag)).length + 1;
+        //
+        //Set the count on the icon where the Badging API takes a number, e.g.,
+        //on a desktop install; on Android the icon counts the notifications
         if ('setAppBadge' in this.scope.navigator) {
-            await this.scope.navigator.setAppBadge().catch(() => { });
+            await this.scope.navigator.setAppBadge(count).catch(() => { });
         }
         //
-        //Show the notification, replacing any earlier one of its tag. Why
-        //renotify: a replacement is otherwise shown silently, so a second
-        //change would go unnoticed; with it, every change sounds or vibrates
-        //as the device's notification settings say
+        //Say how many changes there are, e.g., "3 changes since you last
+        //looked"; the first one keeps the payload's own words
+        const body = count === 1 ? payload.body : `${count} changes since you last looked`;
+        //
+        //Show it under a tag of its own, e.g., "tracker_changed_1765101123456",
+        //so that it adds to the earlier ones instead of replacing them. Each
+        //change sounds or vibrates as the device's notification settings say
         await this.scope.registration.showNotification(payload.title, {
-            body: payload.body,
-            tag: payload.tag,
+            body,
+            tag: `${payload.tag}_${Date.now()}`,
             icon: this.options.icon,
-            renotify: true,
             data: { url: payload.url }
         });
     }
