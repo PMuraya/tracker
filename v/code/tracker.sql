@@ -395,8 +395,21 @@ where
         )
     )
 #
-# The root assignments (one per intern) by name, e.g., Abby, Amoss, Boaz, ...;
-# everything below them in its own sorting order, as arranged by hand
+# The root assignments (one per intern) with the most new assignments first,
+# e.g., Divan Gitau's 35, then 1, then those with none; roots with the same
+# number by the name of their intern (through workplan), e.g., "eric mungai"
+# among the capitalised names, as the collation ignores case. A root without an
+# intern goes by its own name. Why a subquery for the intern: a root with two
+# workplan rows would otherwise be listed twice. Everything below the roots
+# keeps its own sorting order, as arranged by hand
 order by
-    case when assignment.parent is null then assignment.name end,
+    case when assignment.parent is null then statuses.newsflash end desc,
+    case when assignment.parent is null then coalesce(
+        (
+            select min(intern.name)
+            from workplan join intern on intern.intern = workplan.intern
+            where workplan.assignment = assignment.assignment
+        ),
+        assignment.name
+    ) end,
     assignment.sorter
