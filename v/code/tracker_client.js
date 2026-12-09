@@ -1020,9 +1020,10 @@ export class tree_assignment extends tree_sql {
         this.tracker.notify_change();
     }
     //
-    //When the finish checkbox of a node oischecked or unchecked the end date is
-    //uodate the current stamp if chedked; otherwise it is set to end of time
-    //9999-12-31
+    //Mark the given node finished when its tick box is ticked (its end date
+    // becomes now), or not finished when unticked (the end of time,
+    // 9999-12-31), e.g., ticking "Develop CV". Finishing is not news: nobody's
+    // new-item count rises and no alert is sent
     async onfinish(node, checked) {
         //
         //A paid assignment stays finished: refuse to untick it, and tick its box
@@ -1035,29 +1036,24 @@ export class tree_assignment extends tree_sql {
             return;
         }
         //
-        //Collect the onfinish labels
-        const labels = [...this.collect_onfinish_labels(node, checked)];
+        //The end date: now if ticked, e.g., '2026-12-09 16:05:11'; otherwise the
+        // end of time, which means not finished
+        const end_date = checked ? this.stamp() : '9999-12-31';
         //
-        //Get the current database
-        const db = this.get_dbase();
+        //Write it, keeping the modification date. Why: finishing an assignment
+        // is not news, so it must not raise anyone's new-item count (news is a
+        // change after a visit, by modified_date; see tracker.sql). Why one
+        // statement rather than the questionnaire: the database stamps
+        // modified_date on any update unless it is set to itself
+        await this.exec_php('database', [this.dbname, false], 'query', [
+            `update assignment set end_date = '${end_date}', modified_date = modified_date
+            where assignment = ${Number(node.id)}`
+        ]);
         //
-        //Write the labels
-        const result = await this.exec_php('questionnaire', [db.name], 'load_common', [labels]);
-        //
-        //Check the results
-        if (result !== 'ok')
-            throw new mutall_error(result);
-        //
-        //Record my visit to the node, so that finishing it is news to the others
-        // but not to me
-        await this.record_visits([Number(node.id)]);
-        //
-        //Update the status and news of the node and its ancestors, without
-        // rebuilding the tree
+        //Update the status of the node and its ancestors, e.g., a parent becomes
+        // partly finished, without rebuilding the tree. (No alert is sent: it is
+        // not news)
         await this.update_nodes(node.lineage);
-        //
-        //Alert the other users
-        this.tracker.notify_change();
     }
     //
     //Whether the given assignment has been paid, e.g., true for 627 once its
@@ -1093,29 +1089,6 @@ export class tree_assignment extends tree_sql {
         //Format the current moment
         const now = new Date();
         return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-    }
-    //
-    //Collect labels for writing to a database when the given node is checked or
-    //uncheked. (The visit is recorded separately, after the writing)
-    *collect_onfinish_labels(node, checked) {
-        //
-        //Collect the node's primary key
-        yield [node.id, 'assignment', 'assignment'];
-        //
-        //Collect the parent. This is not necessary under normal circumstamnces
-        //but the questionnaite subsystem is still not ok with hierarchical
-        // situations. So help it to avoid nullifyng the parent of the node
-        yield [node.parent_node.id, 'assignment', 'parent'];
-        //
-        //Define the end date. It is the times stamp if checked; otherwise it
-        //is end of time
-        const end_date = checked ? this.stamp() : '9999-12-31';
-        //
-        //Collect the current time stamp
-        yield [end_date, 'assignment', 'end_date'];
-        //
-        //(The database stamps the modification date, so that the completion is
-        // reported as news to the other interns)
     }
 }
 //Description is an extension of the markdown io (a text area whose text is
