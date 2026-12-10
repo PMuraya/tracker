@@ -391,11 +391,10 @@ export class tracker extends view{
             await navigator.clearAppBadge().catch(():void => {});
         }
         //
-        //Close the notifications
-        const notifications:Array<Notification> = await registration.getNotifications();
-        for (const notification of notifications){
-            notification.close();
-        }
+        //Ask the worker to close the notifications and restart its count. Why
+        //the worker: it alone knows the tags of those the browser has lost
+        //track of, e.g., "tracker_changed_2" (see the worker's clear_alerts)
+        registration.active?.postMessage({type:'clear_alerts'});
     }
     //
     //Show the "Alert me to changes" button only if this device can receive

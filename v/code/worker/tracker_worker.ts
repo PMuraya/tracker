@@ -31,9 +31,20 @@ interface worker_options{
     cache:string;
 }
 //
+//The count of alerts shown since the app was last opened, and the tag they
+//share, e.g., {tag:"tracker_changed", count:3}
+interface alert_count{
+    tag:string;
+    count:number;
+}
+//
 //A general service worker for mutall apps: offline page, push alerts and
 //notification clicks
 class service_worker{
+    //
+    //Where the alert count is kept in the worker's cache, e.g.,
+    //".../tracker/v/code/alert_count". It is not a real page
+    static count_key:string = 'alert_count';
     //
     constructor(public scope:ServiceWorkerGlobalScope, public options:worker_options){
         //
@@ -59,6 +70,14 @@ class service_worker{
         });
         scope.addEventListener('notificationclick', (event:NotificationEvent):void => {
             event.waitUntil(this.on_click(event));
+        });
+        //
+        //Clear the alerts when the page asks, e.g., {type:"clear_alerts"} on
+        //opening the tracker
+        scope.addEventListener('message', (event:ExtendableMessageEvent):void => {
+            if (event.data?.type === 'clear_alerts'){
+                event.waitUntil(this.clear_alerts());
+            }
         });
     }
     //
@@ -106,16 +125,22 @@ class service_worker{
     //Show a push as a notification of its own, so that the app's icon counts
     //the changes since the tracker was last opened, e.g., 3 after three
     //changes. Why one each: on Android the icon's number is the number of the
-    //app's notifications. Opening the tracker closes them all (see the page's
+    //app's notifications. Opening the tracker closes them all (see
     //clear_alerts)
     async on_push(event:PushEvent):Promise<void>{
         //
         //Read the payload, accepting plain text as the body
         const payload:push_payload = this.read_payload(event);
         //
-        //Count this change with the earlier ones still showing, e.g., 3
+        //Count this change with the earlier ones, e.g., 3. Why the saved count
+        //as well as the ones showing: the browser can lose track of a
+        //notification it showed (it then lists none), yet the phone still shows
+        //it, so the saved count is the true one
         const earlier:Array<Notification> = await this.scope.registration.getNotifications();
-        const count:number = earlier.filter((note:Notification):boolean => note.tag.startsWith(payload.tag)).length + 1;
+        const showing:number = earlier.filter((note:Notification):boolean => note.tag.startsWith(payload.tag)).length;
+        const saved:alert_count = await this.read_count();
+        const count:number = Math.max(showing, saved.count) + 1;
+        await this.write_count({tag:payload.tag, count});
         //
         //Set the count on the icon where the Badging API takes a number, e.g.,
         //on a desktop install; on Android the icon counts the notifications
@@ -127,15 +152,72 @@ class service_worker{
         //looked"; the first one keeps the payload's own words
         const body:string = count === 1 ? payload.body : `${count} changes since you last looked`;
         //
-        //Show it under a tag of its own, e.g., "tracker_changed_1765101123456",
-        //so that it adds to the earlier ones instead of replacing them. Each
-        //change sounds or vibrates as the device's notification settings say
+        //Show it under a numbered tag of its own, e.g., "tracker_changed_3", so
+        //that it adds to the earlier ones instead of replacing them, and
+        //clear_alerts knows every tag to remove. Each change sounds or vibrates
+        //as the device's notification settings say
         await this.scope.registration.showNotification(payload.title, {
             body,
-            tag:`${payload.tag}_${Date.now()}`,
+            tag:`${payload.tag}_${count}`,
             icon:this.options.icon,
             data:{url:payload.url}
         } as NotificationOptions);
+    }
+    //
+    //Close all the app's notifications, including those the browser has lost
+    //track of, and restart the count, e.g., on opening the tracker after three
+    //changes. Why replace before closing: a lost notification cannot be
+    //closed, but showing one with the same tag replaces it, and that one can
+    //be closed. It is silent, so the user notices nothing
+    async clear_alerts():Promise<void>{
+        //
+        //Close the ones the browser knows of, e.g., "tracker_changed_2"
+        const known:Array<Notification> = await this.scope.registration.getNotifications();
+        for (const note of known){
+            note.close();
+        }
+        //
+        //Replace and close each numbered one it does not know of, e.g.,
+        //"tracker_changed_1" and "tracker_changed_3"
+        const saved:alert_count = await this.read_count();
+        const known_tags:Set<string> = new Set(known.map((note:Notification):string => note.tag));
+        for (let number:number = 1; number <= saved.count; number++){
+            const tag:string = `${saved.tag}_${number}`;
+            if (!known_tags.has(tag)){
+                await this.close_lost(tag);
+            }
+        }
+        //
+        //Restart the count
+        await this.write_count({tag:saved.tag, count:0});
+    }
+    //
+    //Remove a notification the browser has lost track of, by showing a silent
+    //one with the same tag and closing it, e.g., for "tracker_changed_1"
+    async close_lost(tag:string):Promise<void>{
+        await this.scope.registration.showNotification('', {tag, silent:true} as NotificationOptions);
+        const shown:Array<Notification> = await this.scope.registration.getNotifications({tag});
+        for (const note of shown){
+            note.close();
+        }
+    }
+    //
+    //The saved count of alerts since the app was last opened, e.g.,
+    //{tag:"tracker_changed", count:3}; none saved gives a count of 0. Why the
+    //cache: it is the worker's own storage, kept while the worker sleeps
+    async read_count():Promise<alert_count>{
+        const cache:Cache = await caches.open(this.options.cache);
+        const response:Response|undefined = await cache.match(service_worker.count_key);
+        if (response === undefined){
+            return {tag:'change', count:0};
+        }
+        return await response.json() as alert_count;
+    }
+    //
+    //Save the count of alerts, e.g., {tag:"tracker_changed", count:3}
+    async write_count(value:alert_count):Promise<void>{
+        const cache:Cache = await caches.open(this.options.cache);
+        await cache.put(service_worker.count_key, new Response(JSON.stringify(value)));
     }
     //
     //Return the push's payload, e.g., the JSON sent by the server's push_send()
