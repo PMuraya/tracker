@@ -99,6 +99,14 @@ The question asked when another node is selected with unsaved changes*/
 .unsaved_dialog{
     max-width:min(28em, calc(100vw - 32px));
 }
+/*
+The list of interns asked for when a new root has none*/
+.intern_choice{
+    display:block;
+    width:100%;
+    min-height:30px;
+    margin-bottom:12px;
+}
 .unsaved_actions{
     display:flex;
     justify-content:flex-end;

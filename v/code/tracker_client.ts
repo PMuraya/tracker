@@ -30,6 +30,27 @@ interface assignment_value extends node_value{
     newsflash:number
 }
 //
+//A root assignment that has no intern yet, e.g., {assignment: 939, name: 'Juma'}
+type lone_root = {
+    assignment: number|string,
+    name: string
+}
+//
+//A mutall_users user, e.g., {user: 1342, name: 'juma', full_name: 'Immanuel Juma'}
+type mutall_user = {
+    user: number|string,
+    name: string,
+    full_name: string|null
+}
+//
+//The intern suggested for a root: an existing intern's number, e.g., 21, or a
+// new intern named after the root, on an existing user of that name, if any,
+// e.g., {intern: 'new', user: {user: 1342, name: 'juma', ...}}
+type suggestion = {
+    intern: number|'new',
+    user?: mutall_user
+}
+//
 //Tracking our research program
 export class tracker extends view{
     //
@@ -977,7 +998,202 @@ export class tree_assignment extends tree_sql{
     // each of the given nodes, so that the change is not news to its author,
     // e.g., renaming "mytest" leaves no new-item count on it for me
     override async on_after_upsert(nodes: Array<child>): Promise<void> {
+        //
+        //Record my visit to each node, so that the change is not news to me
         await this.record_visits(nodes.map((node: child): number => Number(node.id)));
+        //
+        //Offer to link each node that is now a root without an intern, e.g., a
+        // new root "Juma", or a node just promoted to the top
+        await this.link_new_roots(nodes);
+    }
+    //
+    //Ask, for each of the given nodes that is a root with no intern, which
+    // intern it belongs to, and link it, e.g., the new root "Juma" to a new
+    // intern Juma. Why: the intern of a root is paid for the paid assignments
+    // below it, so a root without one cannot be paid. Why "no intern" means
+    // "new": every root that existed before this check was linked
+    async link_new_roots(nodes: Array<child>): Promise<void> {
+        //
+        //The whole numbers among the nodes' ids, e.g., [939]; without any,
+        // there is nothing to check
+        const ids: Array<number> = nodes.map((node: child): number => Number(node.id)).filter((id: number): boolean => Number.isInteger(id));
+        if (ids.length === 0) return;
+        //
+        //Read which of them are roots with no workplan row
+        const sql: string = `
+            select assignment.assignment, assignment.name
+            from assignment
+            where assignment.assignment in (${ids.join(', ')})
+                and assignment.parent is null
+                and not exists (
+                    select 1 from workplan where workplan.assignment = assignment.assignment
+                )`;
+        const roots: Array<lone_root> = await this.exec_php('database', [this.dbname, false], 'get_sql_data', [sql]);
+        //
+        //Ask about each, and link it unless the answer is Not now
+        for (const root of roots) {
+            const choice: number|'new'|undefined = await this.ask_intern(root);
+            if (choice !== undefined) {
+                await this.link_root(root, choice);
+            }
+        }
+    }
+    //
+    //A value made safe to write between single quotes in sql, by doubling its
+    // quotes and backslashes, e.g., "O'Neil" gives "O''Neil"
+    static quote(value: string): string {
+        return value.replace(/\\/g, '\\\\').replace(/'/g, "''");
+    }
+    //
+    //The name of the intern made for the given root: the root's name, trimmed
+    // and cut to 20 characters, the width of intern.name, e.g., "Juma"
+    static intern_name(root: lone_root): string {
+        return String(root.name).trim().substring(0, 20);
+    }
+    //
+    //The intern suggested for the given root's name, matched as the workplan
+    // migration matches: the one intern of the same full name (ignoring case
+    // and spaces), otherwise the one of the same first name, otherwise a new
+    // intern. A new intern reuses a mutall_users user of the same name, if any.
+    // E.g., "Muli Palstau" gives 31; "Juma" gives new, on user 1342 (juma)
+    async suggest_intern(root: lone_root): Promise<suggestion> {
+        //
+        //The root's name, quoted for sql, e.g., 'Juma'
+        const name: string = tree_assignment.quote(String(root.name));
+        //
+        //Look for the one matching intern, if any
+        const sql: string = `
+            select coalesce(
+                (
+                    select min(intern.intern) from intern
+                    where lower(replace(intern.name, ' ', '')) = lower(replace('${name}', ' ', ''))
+                    having count(*) = 1
+                ),
+                (
+                    select min(intern.intern) from intern
+                    where lower(substring_index(trim(intern.name), ' ', 1)) = lower(trim('${name}'))
+                    having count(*) = 1
+                )
+            ) as intern`;
+        const matches: Array<{intern: number|string|null}> = await this.exec_php('database', [this.dbname, false], 'get_sql_data', [sql]);
+        if (matches.length > 0 && matches[0].intern !== null) {
+            return {intern: Number(matches[0].intern)};
+        }
+        //
+        //No intern matches, so suggest a new one, on the user of the same name,
+        // if there is one, e.g., juma (1342)
+        const new_name: string = tree_assignment.quote(tree_assignment.intern_name(root));
+        const users: Array<mutall_user> = await this.exec_php('database', [this.dbname, false], 'get_sql_data', [
+            `select user, name, full_name from mutall_users.user where name = '${new_name}'`
+        ]);
+        return users.length > 0 ? {intern: 'new', user: users[0]} : {intern: 'new'};
+    }
+    //
+    //Ask which intern the given root belongs to, in a dialog that lists every
+    // intern and a new one named after the root, with the suggested one chosen,
+    // e.g., for "Juma": 'New intern "Juma" (login juma, Immanuel Juma)'. Returns
+    // the chosen intern's number, 'new', or undefined for Not now (or Esc)
+    async ask_intern(root: lone_root): Promise<number|'new'|undefined> {
+        //
+        //Read the suggestion, and every intern by name
+        const suggestion: suggestion = await this.suggest_intern(root);
+        const interns: Array<{intern: number|string, name: string}> = await this.exec_php('database', [this.dbname, false], 'get_sql_data', [
+            'select intern, name from intern order by name'
+        ]);
+        //
+        //The dialog, with the question and the choice of interns
+        const dialog: HTMLDialogElement = this.create_element('dialog', document.body, {className: 'unsaved_dialog'});
+        this.create_element('p', dialog, {textContent: `The new root "${root.name}" has no intern. Which intern does it belong to?`});
+        const select: HTMLSelectElement = this.create_element('select', dialog, {className: 'intern_choice'});
+        for (const intern of interns) {
+            this.create_element('option', select, {value: String(intern.intern), textContent: intern.name});
+        }
+        //
+        //The new intern, with the user it would use, e.g., "(login juma,
+        // Immanuel Juma)", or "(new login, no password yet)"
+        const user: mutall_user|undefined = suggestion.user;
+        const note: string = user
+            ? `(login ${user.name}${user.full_name ? `, ${user.full_name}` : ''})`
+            : '(new login, no password yet)';
+        this.create_element('option', select, {value: 'new', textContent: `New intern "${tree_assignment.intern_name(root)}" ${note}`});
+        //
+        //Choose the suggested intern
+        select.value = String(suggestion.intern);
+        //
+        //The choices: Not now, and Link
+        const bar: HTMLElement = this.create_element('div', dialog, {className: 'unsaved_actions'});
+        const later: HTMLButtonElement = this.create_element('button', bar, {textContent: 'Not now'});
+        const link: HTMLButtonElement = this.create_element('button', bar, {textContent: 'Link', className: 'primary'});
+        //
+        //Resolve with the choice made, then remove the dialog
+        return new Promise((resolve: (choice: number|'new'|undefined) => void): void => {
+            const done = (choice: number|'new'|undefined): void => {
+                dialog.close();
+                dialog.remove();
+                resolve(choice);
+            };
+            later.onclick = (): void => done(undefined);
+            link.onclick = (): void => done(select.value === 'new' ? 'new' : Number(select.value));
+            dialog.oncancel = (evt: Event): void => {
+                evt.preventDefault();
+                done(undefined);
+            };
+            dialog.showModal();
+        });
+    }
+    //
+    //Link the given root to the chosen intern through workplan, first making
+    // the intern, and its user, if the choice is a new one, e.g., root 939
+    // "Juma" to a new intern Juma on the existing user juma (1342)
+    async link_root(root: lone_root, choice: number|'new'): Promise<void> {
+        //
+        //The intern's number: the one chosen, or that of the new intern
+        const intern: number = choice === 'new' ? await this.make_intern(root) : choice;
+        //
+        //Link the root to the intern. Why "ignore": the link may exist already
+        await this.exec_php('database', [this.dbname, false], 'query', [
+            `insert ignore into workplan (intern, assignment) values (${intern}, ${Number(root.assignment)})`
+        ]);
+        //
+        //Say so, e.g., '"Juma" now belongs to Juma', and show the payee in the
+        // list view
+        const rows: Array<{name: string}> = await this.exec_php('database', [this.dbname, false], 'get_sql_data', [
+            `select name from intern where intern = ${intern}`
+        ]);
+        myalert(`"${root.name}" now belongs to ${rows[0]?.name ?? 'intern ' + intern}`);
+        await this.tracker.listview?.review();
+    }
+    //
+    //Make an intern named after the given root, on the mutall_users user of the
+    // same name, which is made first if there is none, and return the intern's
+    // number, e.g., 47 for "Juma" on user 1342. The new user has no password,
+    // so cannot log in until one is set. Why read the numbers back by name: the
+    // database class reports no new keys, and both names are unique
+    async make_intern(root: lone_root): Promise<number> {
+        //
+        //The intern's name, quoted for sql, e.g., 'Juma'
+        const name: string = tree_assignment.quote(tree_assignment.intern_name(root));
+        //
+        //Make the user, unless one of that name exists
+        await this.exec_php('database', [this.dbname, false], 'query', [
+            `insert ignore into mutall_users.user (name) values ('${name}')`
+        ]);
+        //
+        //Make the intern on that user, unless an intern of that name exists
+        await this.exec_php('database', [this.dbname, false], 'query', [`
+            insert into intern (name, user)
+            select '${name}', user.user
+            from mutall_users.user as user
+            where user.name = '${name}'
+                and not exists (select 1 from intern where intern.name = '${name}')`
+        ]);
+        //
+        //Read the intern's number
+        const rows: Array<{intern: number|string}> = await this.exec_php('database', [this.dbname, false], 'get_sql_data', [
+            `select intern from intern where name = '${name}'`
+        ]);
+        if (rows.length === 0) throw new mutall_error(`The intern "${tree_assignment.intern_name(root)}" could not be made`);
+        return Number(rows[0].intern);
     }
     //
     //Record a visit, now, by the logged in intern to each of the given
