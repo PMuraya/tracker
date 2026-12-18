@@ -156,9 +156,10 @@ export class tracker extends view {
         return total;
     }
     //
-    //Show the Payments due screen: for each intern, the finished assignments
-    // with a fee that are not yet paid, their total, and a button to pay it, e.g.,
-    // "eric mungai: 8 assignments, Pay KSh 2,750". Supervisors only
+    //Show the Payments due screen: for each intern, the assignments with a
+    // fee that are not yet paid, finished or not, their total, and a button to
+    // pay it, e.g., "eric mungai: 8 assignments, Pay KSh 2,750". Supervisors
+    // only
     async show_payments_due() {
         //
         //Find or make the dialog, then draw the list in it and show it
@@ -188,7 +189,7 @@ export class tracker extends view {
         //
         //Say so when nothing is due
         if (rows.length === 0) {
-            this.create_element('p', dialog, { textContent: 'Nothing is due: every finished assignment with a fee has been paid.' });
+            this.create_element('p', dialog, { textContent: 'Nothing is due: every assignment with a fee has been paid.' });
             return;
         }
         //
@@ -208,6 +209,13 @@ export class tracker extends view {
         }
     }
     //
+    //The finished date to show for a due assignment, e.g., '2026-12-09
+    // 16:05:11' as it is, and the end of time, '9999-12-31', as "not finished".
+    // Why: an assignment may be paid before it is finished
+    static due_date(end_date) {
+        return end_date.startsWith('9999') ? 'not finished' : end_date;
+    }
+    //
     //Draw one intern's due assignments, with the total and a button to pay it,
     // e.g., "Joy — 2 assignments", rows of name, fee and date, "Pay KSh 750"
     draw_intern_due(dialog, key, items) {
@@ -217,12 +225,12 @@ export class tracker extends view {
         const who = key === 'none' ? 'No intern linked' : String(items[0].intern_name);
         this.create_element('h3', section, { textContent: `${who} · ${items.length} assignment${items.length === 1 ? '' : 's'}` });
         //
-        //A row per assignment: name, finished date and fee
+        //A row per assignment: name, finished date (or "not finished") and fee
         const table = this.create_element('table', section, {});
         for (const item of items) {
             const tr = this.create_element('tr', table, {});
             this.create_element('td', tr, { textContent: item.name });
-            this.create_element('td', tr, { className: 'due_date', textContent: String(item.end_date) });
+            this.create_element('td', tr, { className: 'due_date', textContent: tracker.due_date(String(item.end_date)) });
             this.create_element('td', tr, { className: 'due_amount', textContent: Number(item.amount).toLocaleString() });
         }
         //
@@ -1222,16 +1230,6 @@ export class tree_assignment extends tree_sql {
     // new-item count rises and no alert is sent
     async onfinish(node, checked) {
         //
-        //A paid assignment stays finished: refuse to untick it, and tick its box
-        // again. Why: its payment was for finished work
-        if (!checked && await this.is_paid(Number(node.id))) {
-            const box = node.summary.querySelector('input[type=checkbox]');
-            if (box)
-                box.checked = true;
-            myalert('This assignment has been paid; it stays finished');
-            return;
-        }
-        //
         //The end date: now if ticked, e.g., '2026-12-09 16:05:11'; otherwise the
         // end of time, which means not finished
         const end_date = checked ? this.stamp() : '9999-12-31';
@@ -1250,15 +1248,6 @@ export class tree_assignment extends tree_sql {
         // partly finished, without rebuilding the tree. (No alert is sent: it is
         // not news)
         await this.update_nodes(node.lineage);
-    }
-    //
-    //Whether the given assignment has been paid, e.g., true for 627 once its
-    // payment is recorded
-    async is_paid(id) {
-        const rows = await this.exec_php('database', [this.dbname, false], 'get_sql_data', [
-            `select payment from assignment where assignment = ${Number(id)}`
-        ]);
-        return rows.length > 0 && rows[0].payment !== null;
     }
     //
     //The menu of a node, plus Mark as Paid for supervisors. Why only for them:
@@ -1530,8 +1519,8 @@ class mark_paid extends operation {
         super(ref);
     }
     //
-    //Pay the assignment if it is due; otherwise say why it is not, e.g., "it is
-    // not finished yet"
+    //Pay the assignment if it is due, finished or not; otherwise say why it is
+    // not, e.g., "it has no fee"
     async exec() {
         //
         //The tracker, and the assignment's number, e.g., 627
@@ -1563,7 +1552,7 @@ class mark_paid extends operation {
     //Why the given assignment is not due, e.g., "it has no fee"
     async reason(tree, id) {
         const rows = await this.exec_php('database', [tree.dbname, false], 'get_sql_data', [
-            `select amount, end_date, payment from assignment where assignment = ${id}`
+            `select amount, payment from assignment where assignment = ${id}`
         ]);
         if (rows.length === 0)
             return 'it no longer exists';
@@ -1572,8 +1561,6 @@ class mark_paid extends operation {
             return 'it has already been paid';
         if (row.amount === null || Number(row.amount) <= 0)
             return 'it has no fee';
-        if (String(row.end_date).startsWith('9999'))
-            return 'it is not finished yet';
         return 'it is not due';
     }
 }
