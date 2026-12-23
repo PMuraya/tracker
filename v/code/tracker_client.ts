@@ -51,6 +51,72 @@ type suggestion = {
     user?: mutall_user
 }
 //
+//One call of a PHP method through index.php, as exec_php makes it, e.g.,
+//{class_name:"database", cargs:["tracker_current"], method:"query",
+//margs:["update assignment ..."]}. The service worker makes these calls for the
+//changes made offline (see worker/tracker_worker.ts, which declares the same)
+interface php_call{
+    class_name:string;
+    cargs:Array<unknown>|null;
+    method:string;
+    margs:Array<unknown>;
+    //
+    //The result that means success, for a method that reports failure in its
+    //result, e.g., "ok" for questionnaire.load_common
+    expect?:unknown;
+}
+//
+//A change made offline, waiting in the service worker's queue to be sent to
+//the server, e.g., the new description of assignment 627 (see offline.md)
+interface queued_change{
+    //
+    //The position in the queue, given by the worker's store
+    id?:number;
+    //
+    //A unique name for the change, e.g., "5f0c..."
+    op:string;
+    //
+    //The intern who made it, e.g., 21; only that intern's changes are sent
+    intern:number;
+    //
+    //What kind of change it is
+    kind:'description'|'finish'|'visit';
+    //
+    //The assignment it changes, e.g., 627, or null for visits to many
+    assignment:number|null;
+    //
+    //What the user sees in the list of changes, e.g., 'Description of "mytest"'
+    label:string;
+    //
+    //The new value, shown until the server confirms it, e.g., the new
+    //description, or true for a finished assignment
+    value?:unknown;
+    //
+    //Where index.php is, and the page's folder, as exec_php sends them
+    index_url:string;
+    cwd:string;
+    //
+    //A reading that tells whether the server changed since the data was
+    //cached: the change is sent only if the rows match one of the accepted
+    //answers, e.g., the description before editing, or after this change
+    check?:{call:php_call, accepted:Array<Array<Record<string, unknown>>>};
+    //
+    //The calls that make the change, in order
+    calls:Array<php_call>;
+    //
+    //How many of the calls the server has done
+    done:number;
+    //
+    //Waiting to be sent, refused by the server, or changed on the server
+    state:'queued'|'failed'|'conflict';
+    //
+    //Why it failed or is in conflict
+    error?:string;
+    //
+    //When it was made, e.g., "2026-12-23T09:15:00.000Z"
+    queued_at:string;
+}
+//
 //Tracking our research program
 export class tracker extends view{
     //
@@ -74,6 +140,9 @@ export class tracker extends view{
     // start; logging in or out reloads the page
     public is_supervisor: boolean = false;
     //
+    //The changes made without a network, waiting to be sent (see offline.md)
+    public offline: offline;
+    //
     //The authoriser url is required here to force compiling the authoriser.ts
     constructor(){
         //
@@ -88,6 +157,9 @@ export class tracker extends view{
         //
         //Add the description text area io
         this.description = this.get_description();
+        //
+        //Prepare to queue the changes made without a network
+        this.offline = new offline(this);
         //
         //Let the header's menu (on phones) close itself when used
         this.wire_header_menu();
@@ -155,8 +227,9 @@ export class tracker extends view{
     // nothing is paid twice
     async record_payment(intern: number, ids: Array<number>): Promise<number> {
         //
-        //Only a supervisor records payments
+        //Only a supervisor records payments, and only online (offline.md)
         if (!this.is_supervisor) throw new mutall_error('Only a supervisor can record payments');
+        this.offline.require_online('Payments');
         //
         //The database and the assignments asked for, as whole numbers
         const dbname: string = this.dbase!.name;
@@ -199,6 +272,9 @@ export class tracker extends view{
     // pay it, e.g., "eric mungai: 8 assignments, Pay KSh 2,750". Supervisors
     // only
     async show_payments_due(): Promise<void> {
+        //
+        //Payments need the server (offline.md)
+        this.offline.require_online('Payments');
         //
         //Find or make the dialog, then draw the list in it and show it
         let dialog: HTMLDialogElement|null = document.getElementById('payments_due_dialog') as HTMLDialogElement|null;
@@ -298,6 +374,16 @@ export class tracker extends view{
         //Discontinue if the user is not logged in
         if (!(user?.iuser?.user)) throw new mutall_error('Please sign up to access this feature');
         //
+        //Without a network, queue the visits, dated now. (The tree's counts drop
+        // once the server has them)
+        if (this.offline.is_offline()) {
+            await this.offline.queue_visits('Marked everything as visited', null, `
+                insert ignore into visit (intern, assignment, date)
+                select ${user.iuser!.user}, assignment.assignment, '${this.treeview!.stamp()}'
+                from assignment`);
+            return;
+        }
+        //
         //Formulate the select into sql that puts as may records in teh visti table
         //as there are assignments, all stamped withe the (default) todays date/time.
         //Why "insert ignore": a visit in the same second already exists if the
@@ -371,6 +457,9 @@ export class tracker extends view{
             //
             //Clear the alerts now, and whenever the user comes back to the page
             await this.clear_alerts(registration);
+            //
+            //Send the changes made offline, now and whenever the network returns
+            await this.offline.start();
             document.addEventListener('visibilitychange', async ():Promise<void> => {
                 if (document.visibilityState === 'visible'){
                     await this.clear_alerts(registration);
@@ -535,6 +624,10 @@ export class tracker extends view{
         const due_button: HTMLElement|null = document.getElementById('payments_due');
         if (due_button) due_button.hidden = !this.is_supervisor;
         //
+        //Read the changes still queued on this device, so that the tree shows
+        // them in place of the cached data, e.g., a description edited offline
+        await this.offline.load();
+        //
         //Construct and initialize the tree of type assignment
         //
         //Anchor the tree to the div with id="treeview" instead of document.body
@@ -570,6 +663,335 @@ export class tracker extends view{
         await this.treeview!.review();
     }
     
+}
+//
+//The tracker without a network (offline.md). Changes made offline are queued
+// in the service worker, which sends them to the server when the network
+// returns, even with the tracker closed where the browser has Background Sync.
+// Until then, the tree shows them, and the header says how many wait, e.g.,
+// "Offline · 2 waiting to sync". A change is never shown as saved on the server
+// before the server has done it. Only the assignment descriptions, the finished
+// tick boxes and the visits are queued; payments always need the server
+class offline{
+    //
+    //The changes in the queue, as the worker last reported them
+    public changes: Array<queued_change> = [];
+    //
+    constructor(public tracker: tracker){}
+    //
+    //Whether changes can be queued: a service worker controls this page, e.g.,
+    // not on the very first visit, before the worker is installed
+    can_queue(): boolean {
+        return 'serviceWorker' in navigator && navigator.serviceWorker.controller !== null;
+    }
+    //
+    //Whether this change should be queued rather than sent: there is no network
+    // and the worker can queue it
+    is_offline(): boolean {
+        return !navigator.onLine && this.can_queue();
+    }
+    //
+    //Whether the given error means that the server could not be reached, e.g.,
+    // the worker's "tracker_offline: ..." reply, or a failed fetch
+    is_offline_error(error: unknown): boolean {
+        if (!this.can_queue()) return false;
+        const message: string = error instanceof Error ? error.message : String(error);
+        return message.includes('tracker_offline') || error instanceof TypeError;
+    }
+    //
+    //Refuse something that needs the server, e.g., a payment, when there is no
+    // network, saying why, e.g., "Payments need a connection"
+    require_online(what: string): void {
+        if (!navigator.onLine) throw new mutall_error(`${what} need a connection to the server. Try again when you are online.`);
+    }
+    //
+    //Read the queue before the tree is drawn, so that the tree shows the queued
+    // changes. Without a controlling worker there is no queue to read
+    async load(): Promise<void> {
+        if (!this.can_queue()) return;
+        try {
+            await this.ask({type: 'list'});
+        }
+        catch (error) {
+            console.error('The offline queue could not be read:', error);
+        }
+    }
+    //
+    //Start: listen to the worker, send the queue when the network returns or
+    // the page is shown again, and tell the worker who is signed in, so that
+    // only that intern's changes are sent
+    async start(): Promise<void> {
+        //
+        //Listen to the worker's reports on the queue
+        navigator.serviceWorker.addEventListener('message', (evt: MessageEvent): void => {
+            if (evt.data?.type === 'queue_changed') this.on_queue_changed(evt.data.changes, evt.data.done);
+        });
+        //
+        //Send the queue when the network returns; say so when it goes
+        window.addEventListener('online', (): void => { this.sync(); });
+        window.addEventListener('offline', (): void => this.show_status());
+        document.addEventListener('visibilitychange', (): void => {
+            if (document.visibilityState === 'visible' && navigator.onLine) this.sync();
+        });
+        //
+        //Tell the worker who is signed in, e.g., 21, or nobody
+        await this.ask({type: 'set_user', intern: this.tracker.user.iuser?.user ?? null});
+        //
+        //Send what is queued, if online; otherwise just show it
+        if (navigator.onLine) await this.sync();
+        else await this.ask({type: 'list'});
+    }
+    //
+    //Ask the worker to send the queue now. Why it never throws: sending is
+    // retried later anyway, e.g., when the network returns
+    async sync(): Promise<void> {
+        await this.ask({type: 'sync'}).catch((error: unknown): void => console.error('The offline changes could not be sent:', error));
+    }
+    //
+    //Send a request to the service worker and wait for its reply, the queue,
+    // e.g., {type:"queue", change:{...}} gives the changes now queued
+    async ask(request: object): Promise<Array<queued_change>> {
+        //
+        //The worker that controls this page
+        const registration: ServiceWorkerRegistration = await navigator.serviceWorker.ready;
+        const worker: ServiceWorker|null = registration.active;
+        if (!worker) throw new mutall_error('The offline support is not ready yet; try again in a moment');
+        //
+        //Post the request with a port for the reply
+        const changes: Array<queued_change> = await new Promise((resolve: (changes: Array<queued_change>) => void, reject: (error: Error) => void): void => {
+            const channel: MessageChannel = new MessageChannel();
+            channel.port1.onmessage = (evt: MessageEvent): void => {
+                if (evt.data?.error) reject(new Error(evt.data.error));
+                else resolve(evt.data.changes);
+            };
+            worker.postMessage(request, [channel.port2]);
+        });
+        //
+        //Remember the queue and show it
+        this.changes = changes;
+        this.show_status();
+        return changes;
+    }
+    //
+    //The worker reports the queue, e.g., after sending 2 changes. Once changes
+    // are done, the tree is redrawn from the server, and others are alerted to
+    // the descriptions changed
+    async on_queue_changed(changes: Array<queued_change>, done: number): Promise<void> {
+        //
+        //The changes that left the queue, e.g., the description of 627
+        const before: Array<queued_change> = this.changes;
+        const left: Array<queued_change> = before.filter((change: queued_change): boolean => !changes.some((now: queued_change): boolean => now.op === change.op));
+        //
+        //Show the new state of the queue, including its dialog, if open
+        this.changes = changes;
+        this.show_status();
+        const dialog: HTMLDialogElement|null = document.getElementById('offline_dialog') as HTMLDialogElement|null;
+        if (dialog?.open) this.draw_dialog(dialog);
+        //
+        //Nothing more to do unless the server did some changes
+        if (done === 0) return;
+        //
+        //Alert the others to the descriptions, as after an online save. (Finishing
+        // and visiting are not news)
+        if (left.some((change: queued_change): boolean => change.kind === 'description')) this.tracker.notify_change();
+        //
+        //Redraw the tree from the server, keeping open nodes open
+        await this.tracker.treeview?.reload();
+    }
+    //
+    //Queue a change made offline, e.g., a new description, and ask the browser
+    // to send it when the network returns. The intern signed in now is its author
+    async queue(kind: queued_change['kind'], assignment: number|null, label: string, value: unknown, calls: Array<php_call>, check?: queued_change['check']): Promise<void> {
+        //
+        //Changes are saved under the name of the intern who made them
+        const intern: number|undefined = this.tracker.user.iuser?.user;
+        if (!intern) throw new mutall_error('Please log in: changes made offline are saved under your name');
+        //
+        //Where index.php is, as exec_php works it out from the page's folder
+        const cwd: string = this.tracker.get_cwd();
+        //
+        //Queue the change in the worker
+        const change: queued_change = {
+            op: offline.new_op(), intern, kind, assignment, label, value,
+            index_url: `${cwd}/../../../schema/v/code/index.php`, cwd,
+            check, calls, done: 0, state: 'queued', queued_at: new Date().toISOString()
+        };
+        await this.ask({type: 'queue', change});
+        //
+        //Ask for a Background Sync, which sends the queue when the network
+        // returns, even with the tracker closed; browsers without it send the
+        // queue when the tracker is next opened or shown
+        const registration: ServiceWorkerRegistration & {sync?: {register(tag: string): Promise<void>}} = await navigator.serviceWorker.ready;
+        await registration.sync?.register('tracker_sync').catch((): void => {});
+    }
+    //
+    //A unique name for a change, e.g., "5f0c3c1e-...". Why the fallback:
+    // randomUUID exists only on secure pages, e.g., not on http://192.168.1.5
+    static new_op(): string {
+        if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+        return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+    //
+    //The value of the latest change of the given kind to the given assignment
+    // that the server has not yet done, e.g., the description of 627 edited
+    // offline; undefined if there is none
+    pending(assignment: number, kind: queued_change['kind']): unknown {
+        const found: Array<queued_change> = this.changes.filter((change: queued_change): boolean => change.assignment === assignment && change.kind === kind);
+        return found.length === 0 ? undefined : found[found.length - 1].value;
+    }
+    //
+    //Queue the new description of the given node, e.g., "Check the CV" for
+    // "mytest", with the labels the questionnaire writes. It is sent only if the
+    // server's description is still the one the user started from, or is
+    // already this one (e.g., an earlier try was done but not confirmed)
+    async queue_description(node: task, text: string, original: string, labels: Array<label>): Promise<void> {
+        //
+        //The assignment, its database and the intern
+        const id: number = Number(node.id);
+        const dbname: string = node.tree.dbname;
+        const intern: number = this.tracker.user.iuser?.user ?? 0;
+        //
+        //Queue the writing and my visit after it
+        await this.queue('description', id, `Description of "${node.text_span.textContent ?? id}"`, text, [
+            {class_name: 'questionnaire', cargs: [dbname], method: 'load_common', margs: [labels], expect: 'ok'},
+            {class_name: 'database', cargs: [dbname], method: 'query', margs: [node.tree.own_visit_sql(intern, id)]}
+        ], {
+            call: {class_name: 'database', cargs: [dbname, false], method: 'get_sql_data', margs: [`select description from assignment where assignment = ${id}`]},
+            accepted: [[{description: original}], [{description: text}]]
+        });
+    }
+    //
+    //Queue the finishing (ticked) or unfinishing of the given node, e.g.,
+    // ticking "Develop CV" at 16:05 dates it 16:05. Whether or not it was paid,
+    // as payment no longer depends on finishing. It is sent only if the
+    // assignment still exists
+    async queue_finish(node: child, checked: boolean, end_date: string): Promise<void> {
+        //
+        //The assignment and its database, e.g., tracker_current. (A general
+        // node's tree may have none; the tracker's always has)
+        const id: number = Number(node.id);
+        const dbname: string = this.tracker.dbase!.name;
+        //
+        //Whether it is open (unfinished) on the server; either answer will do, as
+        // finishing the same assignment twice changes nothing, but there must
+        // be one
+        const sql: string = `select (end_date like '9999%') as open from assignment where assignment = ${id}`;
+        const accepted: Array<Array<Record<string, unknown>>> = [[{open: 1}], [{open: 0}]];
+        //
+        //Queue the writing, keeping the modification date, as online
+        await this.queue('finish', id, `${checked ? 'Finished' : 'Not finished'}: "${node.text_span.textContent ?? id}"`, checked, [
+            {class_name: 'database', cargs: [dbname, false], method: 'query', margs: [
+                `update assignment set end_date = '${end_date}', modified_date = modified_date where assignment = ${id}`
+            ]}
+        ], {call: {class_name: 'database', cargs: [dbname, false], method: 'get_sql_data', margs: [sql]}, accepted});
+    }
+    //
+    //Queue the given statement that records visits, e.g., to [770, 786], as
+    // made now. Visits need no check: recording one twice changes nothing
+    async queue_visits(label: string, assignment: number|null, sql: string): Promise<void> {
+        await this.queue('visit', assignment, label, undefined, [
+            {class_name: 'database', cargs: [this.tracker.dbase!.name], method: 'query', margs: [sql]}
+        ]);
+    }
+    //
+    //Show the state of the queue in the header, e.g., "Offline · 2 waiting to
+    // sync · 1 needs review"; nothing shows when online with nothing queued
+    show_status(): void {
+        //
+        //The header's button; a page without it has nothing to show
+        const button: HTMLElement|null = document.getElementById('offline_status');
+        if (!button) return;
+        //
+        //Count the changes in each state
+        const count = (state: queued_change['state']): number => this.changes.filter((change: queued_change): boolean => change.state === state).length;
+        const queued: number = count('queued');
+        const failed: number = count('failed');
+        const conflicts: number = count('conflict');
+        //
+        //Say what applies
+        const parts: Array<string> = [];
+        if (!navigator.onLine) parts.push('Offline');
+        if (queued > 0) parts.push(`${queued} waiting to sync`);
+        if (failed > 0) parts.push(`${failed} failed`);
+        if (conflicts > 0) parts.push(`${conflicts} need${conflicts === 1 ? 's' : ''} review`);
+        button.textContent = parts.join(' · ');
+        button.hidden = parts.length === 0;
+        button.classList.toggle('attention', failed + conflicts > 0);
+    }
+    //
+    //Show the list of the changes made offline, with what can be done about
+    // each, e.g., Retry or Discard for one the server refused
+    show_dialog(): void {
+        //
+        //Find or make the dialog, draw the list in it and show it
+        let dialog: HTMLDialogElement|null = document.getElementById('offline_dialog') as HTMLDialogElement|null;
+        if (!dialog) dialog = this.tracker.create_element('dialog', document.body, {id: 'offline_dialog'});
+        this.draw_dialog(dialog);
+        if (!dialog.open) dialog.showModal();
+    }
+    //
+    //Draw the changes into the given dialog, e.g., 'Description of "mytest" ·
+    // waiting to sync · saved on this device only'
+    draw_dialog(dialog: HTMLDialogElement): void {
+        //
+        //Start afresh, with a heading and the buttons that apply to all
+        dialog.innerHTML = '';
+        const head: HTMLElement = this.tracker.create_element('div', dialog, {className: 'due_head'});
+        this.tracker.create_element('h2', head, {textContent: 'Changes made offline'});
+        if (navigator.onLine && this.changes.length > 0) {
+            const now: HTMLButtonElement = this.tracker.create_element('button', head, {textContent: 'Sync now'});
+            now.onclick = async (): Promise<void> => { await this.sync(); };
+        }
+        const close: HTMLButtonElement = this.tracker.create_element('button', head, {textContent: 'Close'});
+        close.onclick = (): void => dialog.close();
+        //
+        //Say so when nothing is waiting
+        if (this.changes.length === 0) {
+            const text: string = navigator.onLine ? 'Everything has been saved on the server.' : 'You are offline. Nothing is waiting to be sent.';
+            this.tracker.create_element('p', dialog, {textContent: text});
+            return;
+        }
+        //
+        //A row per change: what it is, its state, and what can be done
+        const list: HTMLElement = this.tracker.create_element('ul', dialog, {className: 'offline_list'});
+        for (const change of this.changes) this.draw_change(list, change);
+    }
+    //
+    //Draw one change, e.g., 'Finished: "Develop CV" · needs review: It was
+    // changed on the server...' with Keep mine and Discard mine
+    draw_change(list: HTMLElement, change: queued_change): void {
+        //
+        //What it is and when, e.g., 'Description of "mytest" · 09:15'
+        const item: HTMLElement = this.tracker.create_element('li', list, {className: `offline_${change.state}`});
+        const when: string = new Date(change.queued_at).toLocaleString();
+        this.tracker.create_element('strong', item, {textContent: change.label});
+        this.tracker.create_element('span', item, {className: 'offline_when', textContent: ` · ${when}`});
+        //
+        //Its state, in words that never say it is saved on the server
+        const states: Record<queued_change['state'], string> = {
+            queued: 'Waiting to sync: saved on this device only',
+            failed: `The server refused it: ${change.error ?? ''}`,
+            conflict: `Needs review: ${change.error ?? ''} Keep your version, or discard it to keep the server's`
+        };
+        this.tracker.create_element('div', item, {className: 'offline_state', textContent: states[change.state]});
+        //
+        //The choices, by state
+        const choices: Array<[string, object]> = change.state === 'failed'
+            ? [['Retry', {type: 'retry', op: change.op}], ['Discard', {type: 'discard', op: change.op}]]
+            : change.state === 'conflict'
+                ? [['Keep mine', {type: 'keep_mine', op: change.op}], ['Discard mine', {type: 'discard', op: change.op}]]
+                : [];
+        for (const [name, request] of choices) {
+            const button: HTMLButtonElement = this.tracker.create_element('button', item, {textContent: name});
+            button.onclick = async (): Promise<void> => {
+                button.disabled = true;
+                await this.ask(request);
+                //
+                //Discarding a change shows the server's version again
+                if (name.startsWith('Discard') && navigator.onLine) await this.tracker.treeview?.reload();
+            };
+        }
+    }
 }
 //
 //The child node that helps us to track assignments
@@ -866,6 +1288,15 @@ export class tree_assignment extends tree_sql{
     // hover, etc.  
     override complete_node(node:child, value:assignment_value):void{
         //
+        //
+        //Show the changes made offline that the server has not yet done, e.g., a
+        // description edited, or a box ticked, on this device (offline.md)
+        const id: number = Number(node.id);
+        const description: unknown = this.tracker.offline.pending(id, 'description');
+        const finished: unknown = this.tracker.offline.pending(id, 'finish');
+        if (typeof description === 'string') value.description = description;
+        if (typeof finished === 'boolean' && value.child_count === 0) value.status = finished ? 'yes' : 'no';
+        if (typeof description === 'string' || typeof finished === 'boolean') this.mark_pending(node);
         //
         //Destructure the assignment node value
         //(The child node constructor has already set the name and sorter)
@@ -1221,6 +1652,12 @@ export class tree_assignment extends tree_sql{
         const keys: Array<number> = ids.filter((id: number): boolean => Number.isInteger(id));
         if (keys.length === 0) return;
         //
+        //Without a network, queue the visits, dated now (offline.md)
+        if (this.tracker.offline.is_offline()) {
+            await this.queue_visits(intern, keys);
+            return;
+        }
+        //
         //Insert one visit per assignment, stamped now by the database. Why
         // "insert ignore": a visit by the same intern to the same assignment in
         // the same second already exists (the visit table's id index is
@@ -1231,7 +1668,54 @@ export class tree_assignment extends tree_sql{
             select ${intern}, assignment.assignment
             from assignment
             where assignment.assignment in (${keys.join(', ')})`;
-        await this.exec_php('database', [this.dbname], 'query', [sql]);
+        //
+        //Queue them instead if the server cannot be reached
+        try {
+            await this.exec_php('database', [this.dbname], 'query', [sql]);
+        }
+        catch (error) {
+            if (!this.tracker.offline.is_offline_error(error)) throw error;
+            await this.queue_visits(intern, keys);
+        }
+    }
+    //
+    //Queue the given intern's visits to the given assignments, dated now, e.g.,
+    // 21 to [770, 786]. Why dated: a visit is to what the intern saw then;
+    // "insert ignore" makes a second sending change nothing
+    async queue_visits(intern: number, keys: Array<number>): Promise<void> {
+        const sql: string = `
+            insert ignore into visit (intern, assignment, date)
+            select ${intern}, assignment.assignment, '${this.stamp()}'
+            from assignment
+            where assignment.assignment in (${keys.join(', ')})`;
+        const label: string = keys.length === 1 ? `Visited assignment ${keys[0]}` : `Visited ${keys.length} assignments`;
+        await this.tracker.offline.queue_visits(label, keys.length === 1 ? keys[0] : null, sql);
+    }
+    //
+    //The statement that records the given intern's visit to the assignment
+    // they changed offline, once the server has made the change, e.g., 21 to
+    // 627. Why dated by the server, after the change: so that it is not news to
+    // its author. Why only if none is that recent: a second sending must not
+    // record a second visit
+    own_visit_sql(intern: number, id: number): string {
+        return `
+            insert into visit (intern, assignment)
+            select ${intern}, assignment.assignment
+            from assignment
+            where assignment.assignment = ${id}
+            and not exists (
+                select 1 from visit
+                where visit.intern = ${intern}
+                and visit.assignment = assignment.assignment
+                and visit.date >= assignment.modified_date
+            )`;
+    }
+    //
+    //Mark the given node as changed on this device only, until the server
+    // confirms it (offline.md), e.g., a description edited offline
+    mark_pending(node: child): void {
+        node.summary.classList.add('offline_pending');
+        node.summary.title = 'Changed offline: saved on this device only, waiting to sync';
     }
     //
     //After the editor writes, or a node is moved, alert the other users
@@ -1249,15 +1733,31 @@ export class tree_assignment extends tree_sql{
         // end of time, which means not finished
         const end_date: string = checked ? this.stamp() : '9999-12-31';
         //
+        //Without a network, queue it, and show it on this node only
+        if (this.tracker.offline.is_offline()) {
+            await this.tracker.offline.queue_finish(node, checked, end_date);
+            this.mark_pending(node);
+            return;
+        }
+        //
         //Write it, keeping the modification date. Why: finishing an assignment
         // is not news, so it must not raise anyone's new-item count (news is a
         // change after a visit, by modified_date; see tracker.sql). Why one
         // statement rather than the questionnaire: the database stamps
         // modified_date on any update unless it is set to itself
-        await this.exec_php('database', [this.dbname, false], 'query', [
-            `update assignment set end_date = '${end_date}', modified_date = modified_date
-            where assignment = ${Number(node.id)}`
-        ]);
+        //If the server cannot be reached, queue it instead
+        try {
+            await this.exec_php('database', [this.dbname, false], 'query', [
+                `update assignment set end_date = '${end_date}', modified_date = modified_date
+                where assignment = ${Number(node.id)}`
+            ]);
+        }
+        catch (error) {
+            if (!this.tracker.offline.is_offline_error(error)) throw error;
+            await this.tracker.offline.queue_finish(node, checked, end_date);
+            this.mark_pending(node);
+            return;
+        }
         //
         //Update the status of the node and its ancestors, e.g., a parent becomes
         // partly finished, without rebuilding the tree. (No alert is sent: it is
@@ -1464,8 +1964,22 @@ class description extends markdown{
         const text:string = String(this.value ?? '');
         if (text===this.original) return;
         //
-        //Save the changes to the database; a failure is reported and thrown
-        await this.save_changes(node, text);
+        //Without a network, queue them (offline.md)
+        if (this.tracker.offline.is_offline()) {
+            await this.queue_changes(node, text);
+            return;
+        }
+        //
+        //Save the changes to the database; a failure is reported and thrown. If
+        // the server cannot be reached, queue them instead
+        try {
+            await this.save_changes(node, text);
+        }
+        catch (error) {
+            if (!this.tracker.offline.is_offline_error(error)) throw error;
+            await this.queue_changes(node, text);
+            return;
+        }
         //
         //The saved description is the new starting point
         this.original = text;
@@ -1473,6 +1987,26 @@ class description extends markdown{
         //Update the node (e.g., its description, which is shown on hovering) and
         // the summaries of its ancestors
         await node.tree.update_nodes(node.lineage);
+    }
+    //
+    //Queue the given description of the given node, to be sent when the network
+    // returns, and show it on the node meanwhile, e.g., "Check the CV" for
+    // "mytest". Why only the empty check: the others need the server, which
+    // checks again when the change is sent
+    async queue_changes(node:task, text:string):Promise<void>{
+        //
+        //Every assignment must have a description
+        if (text.trim()==='') throw new mutall_error('Please enter a description; an assignment cannot be saved without one');
+        //
+        //Queue it, with the description it replaces, so that a change made on
+        // the server meanwhile is noticed
+        const labels:Array<label> = [...this.collect_description_labels(node, text)];
+        await this.tracker.offline.queue_description(node, text, this.original ?? '', labels);
+        //
+        //Show it on the node, marked as not yet on the server
+        this.original = text;
+        node.value.description = text;
+        node.tree.mark_pending(node);
     }
     //
     //Save the given description of the given node to the database
@@ -1533,6 +2067,9 @@ class mark_paid extends operation {
         const tree: tree_assignment = this.ref.tree as tree_assignment;
         const id: number = Number(this.ref.id);
         //
+        //Payments need the server (offline.md)
+        tree.tracker.offline.require_online('Payments');
+        //
         //Is it due? If so, to whom, e.g., intern 20, eric mungai
         const due: Array<{intern: number|string|null, intern_name: string|null}> = await this.exec_php('database', [tree.dbname, false], 'get_sql_data', [
             `select intern, intern_name from payment_due where assignment = ${id}`
@@ -1584,6 +2121,22 @@ class mark_visited extends operation {
         const tree: tree_assignment = this.ref.tree as tree_assignment;
         if (!tree.tracker.user.iuser?.user) {
             myalert('Please log in to mark assignments as visited');
+            return;
+        }
+        //
+        //Without a network, queue the visits to the node and all below it, dated
+        // now
+        const intern: number = tree.tracker.user.iuser.user;
+        if (tree.tracker.offline.is_offline()) {
+            await tree.tracker.offline.queue_visits(`Marked "${this.ref.text_span.textContent}" and all below it as visited`, null, `
+                insert ignore into visit (intern, assignment, date)
+                with recursive below (id) as (
+                    select ${Number(this.ref.id)}
+                    union all
+                    select assignment.assignment
+                    from assignment join below on assignment.parent = below.id
+                )
+                select ${intern}, id, '${tree.stamp()}' from below`);
             return;
         }
         //

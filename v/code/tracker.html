@@ -76,6 +76,11 @@
             Subscribe this device to alerts of changes. The tracker hides it
             where alerts are not possible, or already set up-->
             <button class="menu_item" id="alert_me" hidden onclick="tracker.subscribe()">Alert me to changes</button>
+            <!--
+            The changes made offline that wait to be sent, e.g., "Offline · 2
+            waiting to sync". Hidden when online with nothing waiting; it is not a
+            menu item, so that it shows on phones too (see offline.md)-->
+            <button id="offline_status" hidden onclick="tracker.offline.show_dialog()"></button>
             
         </div>
         

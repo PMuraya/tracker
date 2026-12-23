@@ -524,3 +524,49 @@ needs, and let wide content scroll sideways inside its own section*/
         min-width: 80px;
     }
 }
+
+/*
+The tracker without a network (offline.md): the header's count of changes
+waiting to be sent, the nodes changed on this device only, and the list of the
+changes made offline*/
+#offline_status{
+    background:#fff4d6;
+    border:1px solid #d9a400;
+    border-radius:12px;
+    padding:2px 10px;
+}
+#offline_status.attention{
+    background:#fde2e1;
+    border-color:#c0392b;
+}
+#treeview summary.offline_pending{
+    font-style:italic;
+}
+#treeview summary.offline_pending::after{
+    content:" \2601";
+    color:#d9a400;
+}
+#offline_dialog{
+    max-width:min(640px, 95vw);
+}
+#offline_dialog .offline_list{
+    list-style:none;
+    padding:0;
+}
+#offline_dialog li{
+    border-bottom:1px solid #ddd;
+    padding:8px 0;
+}
+#offline_dialog .offline_when{
+    color:#667;
+}
+#offline_dialog .offline_state{
+    margin:4px 0;
+}
+#offline_dialog .offline_failed .offline_state,
+#offline_dialog .offline_conflict .offline_state{
+    color:#c0392b;
+}
+#offline_dialog li button{
+    margin-right:8px;
+}
